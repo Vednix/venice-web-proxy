@@ -381,7 +381,8 @@ function Get-Browsers {
 function SignIn-Window($Browser) {
   Say ''
   Say "A $($Browser.label) window opens on venice.ai. Sign in there as usual"
-  Say '(Google, e-mail code, ...). It closes by itself once you are signed in.'
+  Say '(Google, e-mail code, ...).'
+  Write-Host '  When you see your venice.ai account, CLOSE THAT WINDOW to continue.' -ForegroundColor Cyan
   Dim 'It is a separate window with its own profile: your normal browser is not touched.'
   $code = Invoke-Node -Arguments @((Join-Path $InstallDir 'src\login.mjs'), '--window', $Browser.id)
   return ($code -eq 0)

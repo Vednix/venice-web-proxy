@@ -16,9 +16,11 @@
 
 - **Sign in with a browser window.** `login.mjs --window [edge|chrome|brave|chromium]`
   opens a separate window of an installed Chromium browser with a temporary
-  profile, waits until the user has signed in to venice.ai, and takes the
-  `__client` cookie and the real user agent over the DevTools protocol
-  (Node's built-in WebSocket; the profile is deleted afterwards). This works
+  profile and no remote debugging (Google refuses its sign-in otherwise),
+  waits until the user has signed in to venice.ai and closed the window,
+  then opens that profile headless and takes the `__client` cookie and the
+  real user agent over the DevTools protocol (Node's built-in WebSocket;
+  the profile is deleted afterwards). This works
   on Windows, where Chrome's app-bound cookie encryption rules out reading
   the user's own profile, and gives the proxy a Venice session of its own.
   Both installers offer it first; `--list-browsers` prints what was found.

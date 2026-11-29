@@ -70,7 +70,7 @@ The connection between your apps and the server is plain HTTP, so on a network y
 
 The installer asks how to sign in:
 
-- **Sign in with a browser window** (recommended on a PC or Mac). It opens a separate window of Edge, Chrome, Brave or Chromium on venice.ai. Sign in there as usual; the window closes by itself and the proxy is signed in. The window uses a fresh, temporary profile that is deleted afterwards, so your everyday browser is not touched, and the proxy gets a login of its own.
+- **Sign in with a browser window** (recommended on a PC or Mac). It opens a separate window of Edge, Chrome, Brave or Chromium on venice.ai. Sign in there as usual (Google, e-mail, ...), then **close that window**: the proxy takes the login from it. The window uses a fresh, temporary profile that is deleted afterwards, so your everyday browser is not touched, and the proxy gets a login of its own.
 - **Read it from a browser on this computer** (macOS and Linux). Takes the login of a browser where you are already signed in to venice.ai.
 - **Paste the login cookie** (servers, or a browser on another computer). Copy it once:
 

@@ -1,8 +1,14 @@
 /**
  * "Sign in with a browser": opens a separate window of an installed Chromium
- * browser (Edge, Chrome, Brave, Chromium) on venice.ai, waits until the user
- * has signed in there, and takes the Clerk `__client` cookie and the user
- * agent from it over the DevTools protocol.
+ * browser (Edge, Chrome, Brave, Chromium) on venice.ai with a fresh profile,
+ * waits until the user has signed in there and closed the window, then opens
+ * the same profile once more, headless, and takes the Clerk `__client` cookie
+ * and the user agent from it over the DevTools protocol.
+ *
+ * Two runs because Google refuses "Sign in with Google" in a browser started
+ * with remote debugging ("This browser or app may not be secure"): the window
+ * the user sees must be a plain one. The headless run decrypts the cookies
+ * itself, so no OS-specific cookie decryption is needed.
  *
  * Why: on Windows, Chrome (127+) encrypts cookies with app-bound encryption,
  * which only the browser itself can undo, so reading the user's own profile
@@ -17,7 +23,7 @@
  * own browsing. Node's built-in WebSocket speaks the protocol: no dependency.
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readlinkSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -136,23 +142,76 @@ function connect(url) {
 }
 
 /**
- * Opens the window and resolves to `{ client, userAgent }` once the user is
- * signed in. Rejects when the window is closed first or after `timeoutMs`.
- * `extraArgs` / `url` exist for tests (a headless run, a local page).
+ * Whether a browser still runs on `profile`. Chromium holds `lockfile`
+ * open without sharing on Windows and keeps a `SingletonLock` symlink
+ * elsewhere; a launcher process may exit while the real browser goes on.
  */
-export async function signInWithBrowser(browser, { url = SIGN_IN_URL, timeoutMs = 15 * 60_000, pollMs = 1500, extraArgs = [], onReady = () => {} } = {}) {
-  const profile = mkdtempSync(path.join(os.tmpdir(), 'venice-web-signin-'))
-  const child = spawn(
-    browser.path,
-    [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-sync', ...extraArgs, '--new-window', url],
-    { stdio: 'ignore' },
-  )
+export function profileInUse(profile, platform = process.platform) {
+  if (platform === 'win32') {
+    const lock = path.join(profile, 'lockfile')
+    if (!existsSync(lock)) return false
+    try {
+      closeSync(openSync(lock, 'r+'))
+      return false
+    } catch (error) {
+      return error.code === 'EBUSY' || error.code === 'EPERM' || error.code === 'EACCES'
+    }
+  }
+  let target
+  try {
+    target = readlinkSync(path.join(profile, 'SingletonLock'))
+  } catch {
+    return false
+  }
+  // "<hostname>-<pid>": a lock left behind by a crash names a dead process
+  const pid = Number(/-(\d+)$/.exec(target)?.[1])
+  if (!pid) return true
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code === 'EPERM'
+  }
+}
+
+/** A headless browser's user agent, as the visible browser sends it. */
+export function visibleUserAgent(userAgent) {
+  return String(userAgent).replace(/HeadlessChrome\//, 'Chrome/')
+}
+
+const BASE_ARGS = ['--no-first-run', '--no-default-browser-check', '--disable-sync']
+
+/** Waits until the window the user signs in with is closed. */
+async function waitForClose(child, profile, { timeoutMs, pollMs }) {
+  let exited = false
+  child.on('exit', () => (exited = true))
+  child.on('error', () => (exited = true))
+  const deadline = Date.now() + timeoutMs
+  // give the browser a moment to take the profile lock
+  await sleep(Math.min(2000, pollMs * 2))
+  for (;;) {
+    if (exited && !profileInUse(profile)) return
+    if (Date.now() > deadline) {
+      if (!exited) child.kill()
+      throw new Error('timed out waiting for the browser window to be closed')
+    }
+    await sleep(pollMs)
+  }
+}
+
+/**
+ * Opens `profile` headless with DevTools and returns `{ client, userAgent }`,
+ * or `{ client: null }` when nobody signed in there.
+ */
+export async function readProfile(browser, profile, { extraArgs = [] } = {}) {
+  const portFile = path.join(profile, 'DevToolsActivePort')
+  rmSync(portFile, { force: true })
+  const child = spawn(browser.path, [`--user-data-dir=${profile}`, '--headless=new', '--remote-debugging-port=0', ...BASE_ARGS, ...extraArgs, 'about:blank'], { stdio: 'ignore' })
   let exited = false
   child.on('exit', () => (exited = true))
   child.on('error', () => (exited = true))
   let session
   try {
-    const portFile = path.join(profile, 'DevToolsActivePort')
     let wsUrl = null
     for (let waited = 0; !wsUrl; waited += 250) {
       if (exited) throw new Error(`${browser.label} did not start`)
@@ -161,31 +220,37 @@ export async function signInWithBrowser(browser, { url = SIGN_IN_URL, timeoutMs 
       if (!wsUrl) await sleep(250)
     }
     session = await connect(wsUrl)
-    onReady(wsUrl)
-    const deadline = Date.now() + timeoutMs
-    for (;;) {
-      if (session.closed || exited) throw new Error('the browser window was closed before signing in')
-      if (Date.now() > deadline) throw new Error('timed out waiting for the sign-in')
-      const { cookies } = await session.send('Storage.getCookies')
-      const client = signedInClient(cookies)
-      if (client) {
-        const { userAgent } = await session.send('Browser.getVersion')
-        return { client, userAgent }
-      }
-      await sleep(pollMs)
-    }
+    const { cookies } = await session.send('Storage.getCookies')
+    const client = signedInClient(cookies)
+    if (!client) return { client: null }
+    const { userAgent } = await session.send('Browser.getVersion')
+    return { client, userAgent: visibleUserAgent(userAgent) }
   } finally {
-    try {
-      if (session && !session.closed) await session.send('Browser.close').catch(() => {})
-    } catch {
-      /* already gone */
-    }
+    if (session && !session.closed) await session.send('Browser.close').catch(() => {})
     session?.close()
     for (let i = 0; i < 40 && !exited; i++) await sleep(250)
     if (!exited) child.kill()
+  }
+}
+
+/**
+ * Opens the window, waits for the user to sign in and close it, and resolves
+ * to `{ client, userAgent }`. Rejects when nobody signed in, or after
+ * `timeoutMs`. `extraArgs`, `url` and `profile` exist for tests.
+ */
+export async function signInWithBrowser(browser, { url = SIGN_IN_URL, timeoutMs = 15 * 60_000, pollMs = 1000, extraArgs = [], readArgs = [], profile, onReady = () => {} } = {}) {
+  const dir = profile ?? mkdtempSync(path.join(os.tmpdir(), 'venice-web-signin-'))
+  try {
+    const child = spawn(browser.path, [`--user-data-dir=${dir}`, ...BASE_ARGS, ...extraArgs, '--new-window', url], { stdio: 'ignore' })
+    onReady(child)
+    await waitForClose(child, dir, { timeoutMs, pollMs })
+    const found = await readProfile(browser, dir, { extraArgs: readArgs })
+    if (!found.client) throw new Error('the window was closed before signing in to venice.ai')
+    return found
+  } finally {
     // the profile holds the login: remove it (Windows may hold the files a moment longer)
     try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     } catch {
       /* best effort; it is in the temp folder */
     }

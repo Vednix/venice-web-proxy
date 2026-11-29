@@ -5,7 +5,11 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { browserCandidates, devToolsUrl, findBrowsers, signInWithBrowser, signedInClient } from '../src/lib/browser-signin.mjs'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { browserCandidates, devToolsUrl, findBrowsers, profileInUse, signInWithBrowser, signedInClient, visibleUserAgent } from '../src/lib/browser-signin.mjs'
 
 test('browserCandidates: Windows, macOS and Linux locations', () => {
   const win = browserCandidates('win32', { PROGRAMFILES: 'C:\\Program Files', 'PROGRAMFILES(X86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' })
@@ -41,30 +45,73 @@ test('devToolsUrl reads DevToolsActivePort', () => {
   assert.equal(devToolsUrl(''), null)
 })
 
-test('signInWithBrowser: a real headless Chromium, signed in over DevTools', async (t) => {
+test('visibleUserAgent and profileInUse', () => {
+  assert.equal(visibleUserAgent('Mozilla/5.0 (X11) HeadlessChrome/142.0.0.0 Safari/537.36'), 'Mozilla/5.0 (X11) Chrome/142.0.0.0 Safari/537.36')
+  const dir = mkdtempSync(path.join(tmpdir(), 'venice-signin-'))
+  try {
+    assert.equal(profileInUse(dir, 'linux'), false)
+    symlinkSync(`host-${process.pid}`, path.join(dir, 'SingletonLock'))
+    assert.equal(profileInUse(dir, 'linux'), true)
+    rmSync(path.join(dir, 'SingletonLock'))
+    symlinkSync('host-999999999', path.join(dir, 'SingletonLock'))
+    assert.equal(profileInUse(dir, 'linux'), false, 'a lock left by a dead process')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+/** What the website leaves in the profile when the user signs in. */
+async function signInProfile(browser, profile, cookies) {
+  const child = spawn(browser.path, [`--user-data-dir=${profile}`, '--headless=new', '--no-sandbox', '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' })
+  const exited = new Promise((resolve) => child.on('exit', resolve))
+  const portFile = path.join(profile, 'DevToolsActivePort')
+  let wsUrl = null
+  for (let i = 0; i < 120 && !wsUrl; i++) {
+    if (existsSync(portFile)) wsUrl = devToolsUrl(readFileSync(portFile, 'utf8'))
+    if (!wsUrl) await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  const socket = new WebSocket(wsUrl)
+  await new Promise((resolve) => socket.addEventListener('open', resolve))
+  const expires = Math.floor(Date.now() / 1000) + 3600
+  socket.send(JSON.stringify({ id: 1, method: 'Storage.setCookies', params: { cookies: cookies.map((cookie) => ({ path: '/', secure: true, expires, ...cookie })) } }))
+  await new Promise((resolve) => socket.addEventListener('message', resolve))
+  socket.send(JSON.stringify({ id: 2, method: 'Browser.close' }))
+  await exited
+}
+
+test('signInWithBrowser: a plain window first, then the profile read headless', async (t) => {
   const browser = findBrowsers().find((item) => item.id === 'chrome' || item.id === 'chromium')
   if (!browser || process.platform === 'win32') return t.skip('no Chromium to run headless here')
-  let injected
-  const result = await signInWithBrowser(browser, {
-    url: 'about:blank',
-    pollMs: 200,
-    timeoutMs: 20_000,
-    extraArgs: ['--headless=new', '--no-sandbox'],
-    onReady: (wsUrl) => {
-      // what the website does when the user signs in
-      injected = (async () => {
-        const socket = new WebSocket(wsUrl)
-        await new Promise((resolve) => socket.addEventListener('open', resolve))
-        socket.send(JSON.stringify({ id: 1, method: 'Storage.setCookies', params: { cookies: [
-          { name: '__client', value: 'client-token', domain: 'clerk.venice.ai', path: '/', secure: true, httpOnly: true },
-          { name: '__client_uat', value: '1764380000', domain: '.venice.ai', path: '/', secure: true },
-        ] } }))
-        await new Promise((resolve) => setTimeout(resolve, 300))
-        socket.close()
-      })()
-    },
-  })
-  await injected
-  assert.equal(result.client, 'client-token')
-  assert.match(result.userAgent, /Chrome\//)
+  const run = async (cookies) => {
+    const profile = mkdtempSync(path.join(tmpdir(), 'venice-signin-'))
+    await signInProfile(browser, profile, cookies)
+    let windowArgs
+    const result = signInWithBrowser(browser, {
+      profile,
+      url: 'about:blank',
+      pollMs: 200,
+      extraArgs: ['--headless=new', '--no-sandbox'],
+      readArgs: ['--no-sandbox'],
+      // the user closes the window
+      onReady: (child) => {
+        windowArgs = child.spawnargs
+        setTimeout(() => child.kill(), 1500)
+      },
+    })
+    return { result, windowArgs: () => windowArgs, profile }
+  }
+
+  const signed = await run([
+    { name: '__client', value: 'client-token', domain: 'clerk.venice.ai', httpOnly: true },
+    { name: '__client_uat', value: '1764380000', domain: '.venice.ai' },
+  ])
+  const found = await signed.result
+  assert.equal(found.client, 'client-token')
+  assert.match(found.userAgent, /Chrome\//)
+  assert.doesNotMatch(found.userAgent, /Headless/)
+  assert.ok(!signed.windowArgs().some((arg) => arg.startsWith('--remote-debugging')), 'the window the user signs in with has no remote debugging')
+  assert.equal(existsSync(signed.profile), false, 'the profile is deleted')
+
+  const notSigned = await run([{ name: '__client', value: 'anonymous', domain: 'clerk.venice.ai' }, { name: '__client_uat', value: '0', domain: '.venice.ai' }])
+  await assert.rejects(notSigned.result, /closed before signing in/)
 })

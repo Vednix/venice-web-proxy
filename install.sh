@@ -391,7 +391,7 @@ sign_in() {
     if [ "$window" = 1 ]; then default=1; elif [ "$desktop" = 1 ]; then default=2; else default=3; fi
     say ""
     say "Sign in to venice.ai:"
-    [ "$window" = 1 ] && say "  1) sign in with a browser window (recommended: opens a separate window, closes by itself)"
+    [ "$window" = 1 ] && say "  1) sign in with a browser window (recommended: sign in there, then close the window)"
     say "  2) read the cookie from a browser on this computer (Brave, Chrome, Edge, Chromium)"
     say "  3) paste the cookie from a browser on another computer (servers)"
     ask "Choose [$default]: " "$default"
