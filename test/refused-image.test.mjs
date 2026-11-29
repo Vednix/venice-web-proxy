@@ -68,9 +68,13 @@ function setup(request) {
   return mapping
 }
 
-test('isImageRefusal: only an in-stream failure that names 422', () => {
+test('isImageRefusal: an in-stream 4xx from Venice, not a server error', () => {
   assert.equal(isImageRefusal(new VeniceStreamError(REFUSAL)), true)
+  // a cut PNG and a PNG with a false 30000 x 30000 header (live, 2026-11-29)
+  assert.equal(isImageRefusal(new VeniceStreamError("activity 'agent-node' failed: Upstream error (400): An image or video URL did not return that kind of media.")), true)
+  assert.equal(isImageRefusal(new VeniceStreamError("activity 'agent-node' failed: Upstream error (400): HTML error page: HTTP Status 400 – Bad Request")), true)
   assert.equal(isImageRefusal(new VeniceStreamError('Upstream error (500)')), false)
+  assert.equal(isImageRefusal(new VeniceStreamError('Upstream error (503): overloaded')), false)
   assert.equal(isImageRefusal(new VeniceStreamError('took 4220 ms')), false)
   assert.equal(isImageRefusal(new Error(REFUSAL)), false)
 })

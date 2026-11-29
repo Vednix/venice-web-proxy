@@ -167,7 +167,7 @@ export function newestImage(messages, { refused } = {}) {
 }
 
 /** What a refused image becomes in the text the model reads. */
-export const REFUSED_IMAGE_NOTE = '[image not sent: Venice refused to read this image, so it cannot be shown; do not retry it]'
+export const REFUSED_IMAGE_NOTE = '[image not sent: Venice could not or would not read this image, so it cannot be shown; do not retry it]'
 
 /** The tool call a tool output answers: its own `tool_call_id`, or the tool result it follows (Codex's view_image user message). */
 function toolCallOf(messages, index) {

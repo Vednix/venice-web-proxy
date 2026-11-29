@@ -15,10 +15,11 @@
 - **A picture Venice refuses no longer stops the session.** When Venice
   fails a request with `activity 'agent-node' failed: Upstream error (422)`
   right after a tool added a picture, it does so on every resend, and Codex
-  stopped after five tries until `/compact` removed the picture. The proxy
-  now sends the request again without the newest image (at most two per
-  turn), and the model reads a note that Venice refused to read it. The
-  picture is left out, never changed.
+  stopped after five tries until `/compact` removed the picture. A broken
+  picture does the same with `Upstream error (400)`. The proxy now sends
+  the request again without the newest image (at most two per turn, only
+  for 400/413/415/422), and the model reads a note that Venice could not
+  read it. The picture is left out, never changed.
 
 - **Docs brought up to date.** README: the `[!]` update sign, pictures in
   Open WebUI / OpenCode / Codex, the skill in the docs table. REFERENCE:

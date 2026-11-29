@@ -283,9 +283,9 @@ The error body names the offending field/path; compare it with `docs/PROTOCOL.md
 
 Only on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash`): Venice's agent ignores them. The classic-route models honour them, including `deepseek-v4-1-flash-classic` and `z-ai-glm-5-3-flash-classic`, the same models on the classic route ([MODELS.md](MODELS.md)).
 
-## `Upstream error (422)` after the app opened a picture
+## `Upstream error (422)` or `(400)` after the app opened a picture
 
-`activity 'agent-node' failed: Upstream error (422)` comes from Venice: it refuses to read a picture in the request, and it refuses again every time the same request comes. The proxy now sends the request once more without the newest picture and tells the model that Venice refused it, so the session goes on. The log shows `Venice refused the request ... without the newest image`. If it still stops, the picture is still in the conversation: run `/compact` in Codex (or start a new chat) so it is no longer sent.
+`activity 'agent-node' failed: Upstream error (422)` (no reason given) or `Upstream error (400): An image or video URL did not return that kind of media.` comes from Venice: it will not or cannot read a picture in the request (a refused picture, or a broken file), and it fails again every time the same request comes. The proxy now sends the request once more without the newest picture and tells the model that Venice refused it, so the session goes on. The log shows `Venice refused the request ... without the newest image`. If it still stops, the picture is still in the conversation: run `/compact` in Codex (or start a new chat) so it is no longer sent.
 
 ## A picture comes back as `400 content_policy_violation`
 

@@ -276,15 +276,19 @@ export class VeniceStreamError extends Error {
 
 /**
  * Whether a stream failure is Venice refusing the request as sent: its agent
- * answers `activity 'agent-node' failed: Upstream error (422)` for a request
- * whose newest image it will not read, every time the same request comes
- * again, while the same conversation without that image goes through
- * (2026-11-29: 12 failures in a row on two requests that had just added a
- * `view_image` picture, one of them carrying only that picture; requests
- * with ten other pictures went through before and after).
+ * answers `activity 'agent-node' failed: Upstream error (4xx)` for a request
+ * whose newest image it will not or cannot read, every time the same request
+ * comes again, while the same conversation without that image goes through.
+ * Seen 2026-11-29: `(422)` with no reason (12 failures in a row on two
+ * requests that had just added a `view_image` picture, one of them carrying
+ * only that picture; requests with ten other pictures went through before and
+ * after), and `(400): An image or video URL did not return that kind of
+ * media.` / `(400): HTML error page: HTTP Status 400 - Bad Request` for a cut
+ * PNG and a PNG whose header claims 30000 x 30000 (2 of 2 each). Server errors
+ * (5xx) are not refusals.
  */
 export function isImageRefusal(error) {
-  return error instanceof VeniceStreamError && /(^|\D)422(\D|$)/.test(error.message)
+  return error instanceof VeniceStreamError && /Upstream error \((?:400|413|415|422)\)|(^|\D)422(\D|$)/.test(error.message)
 }
 
 /** Images left out, one per attempt, before a refusal reaches the client. */
