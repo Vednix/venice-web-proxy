@@ -11,7 +11,7 @@
  *   node src/choose-models.mjs --list               # the models and what is chosen
  *
  * Hidden models are only left out of the lists; a request naming one is
- * still served.
+ * still served. Answering 0 ("Back") writes nothing and exits with 3.
  */
 import './lib/load-env.mjs'
 import { createInterface } from 'node:readline'
@@ -21,6 +21,8 @@ import { EDIT_MODELS, IMAGE_MODELS, MODELS } from './lib/models.mjs'
 import { LONG_CONTEXT_TOKENS, imageModelIds, longContextModels, parseNumbers, parseSelection, readsTokens, selectionValue, visibleImageModels, visibleTextModels } from './lib/model-filter.mjs'
 
 const args = process.argv.slice(2)
+/** Exit code for "Back": nothing was written, the menus skip the restart. */
+const BACK = 3
 const flag = (name) => {
   const index = args.indexOf(`--${name}`)
   return index >= 0 ? args[index + 1] : undefined
@@ -62,7 +64,7 @@ function list() {
 async function pick(rl, ids, chosen, line) {
   ids.forEach((id, i) => console.log(line(id, i, chosen)))
   for (;;) {
-    const answer = (await rl.question('Numbers of the models to show (for example 1,3-5; Enter keeps the marked ones): ')).trim()
+    const answer = (await rl.question('  > Numbers of the models to show (for example 1,3-5; Enter keeps the marked ones): ')).trim()
     if (!answer) return chosen
     const indexes = parseNumbers(answer, ids.length)
     if (indexes) return indexes.map((i) => ids[i])
@@ -100,22 +102,25 @@ async function ask() {
   try {
     let text = visibleTextModels(process.env, chatRoute)
     let images = visibleImageModels(process.env)
-    console.log('Which models should your apps (Open WebUI, Jan, OpenCode, ...) see?')
-    console.log('Hidden models are only left out of the lists; nothing else changes.\n')
-    console.log(`Text models - now: ${describe(text, textIds, { long })}`)
-    console.log(`  1) All ${textIds.length} (the default)`)
-    console.log(`  2) Only the ${long.length} that read long prompts (${kTokens(LONG_CONTEXT_TOKENS)}+ tokens): ${long.join(', ')}`)
-    console.log('  3) Choose them one by one')
-    const textChoice = (await rl.question('Choose (Enter keeps it as it is): ')).trim()
+    console.log('  Hidden models are only left out of the lists your apps see; nothing else changes.')
+    console.log(`\n   Text models (now: ${describe(text, textIds, { long })})`)
+    console.log(`    1) All ${textIds.length} (the default)`)
+    console.log(`    2) Only the ${long.length} that read long prompts (${kTokens(LONG_CONTEXT_TOKENS)}+ tokens): ${long.join(', ')}`)
+    console.log('    3) Choose them one by one')
+    console.log('    0) Back (change nothing)')
+    const textChoice = (await rl.question('  > Choose (Enter keeps it as it is): ')).trim()
+    if (textChoice === '0') return null
     if (textChoice === '1') text = textIds
     else if (textChoice === '2') text = long
     else if (textChoice === '3') text = await pick(rl, textIds, text, textLine)
 
-    console.log(`\nImage models - now: ${describe(images, imageIds)}`)
-    console.log(`  1) All ${imageIds.length} (the default)`)
-    console.log('  2) None')
-    console.log('  3) Choose them one by one')
-    const imageChoice = (await rl.question('Choose (Enter keeps it as it is): ')).trim()
+    console.log(`\n   Image models (now: ${describe(images, imageIds)})`)
+    console.log(`    1) All ${imageIds.length} (the default)`)
+    console.log('    2) None')
+    console.log('    3) Choose them one by one')
+    console.log('    0) Back (change nothing)')
+    const imageChoice = (await rl.question('  > Choose (Enter keeps it as it is): ')).trim()
+    if (imageChoice === '0') return null
     if (imageChoice === '1') images = imageIds
     else if (imageChoice === '2') images = []
     else if (imageChoice === '3') images = await pick(rl, imageIds, images, imageLine)
@@ -141,6 +146,11 @@ async function main() {
     }
   } else {
     chosen = await ask()
+    if (!chosen) {
+      console.log('nothing changed')
+      process.exitCode = BACK
+      return
+    }
   }
   const values = {
     VENICE_WEB_MODELS: selectionValue(chosen.text, textIds, { long }),

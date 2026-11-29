@@ -82,18 +82,22 @@ const EXIT = { ok: 0, blocked: 1, unknown: 2 }
 
 async function main() {
   const result = await probe()
+  // the installers print the verdict themselves: these lines are the detail, dimmed
+  const dim = process.stdout.isTTY && !process.env.NO_COLOR ? (text) => `\x1b[2m${text}\x1b[0m` : (text) => text
+  const say = (text) => console.log(`  ${dim(text)}`)
   if (process.argv.includes('--json')) {
     process.stdout.write(`${JSON.stringify(result)}\n`)
   } else if (result.verdict === 'ok') {
-    console.log(`ok: ${PROBE_URL} is reachable from this machine - ${result.reason}`)
+    say(`ok: ${PROBE_URL} is reachable from this machine - ${result.reason}`)
   } else if (result.verdict === 'blocked') {
-    console.log(`BLOCKED: ${result.reason}.`)
-    console.log('Cloudflare does not let this machine (its IP or its TLS client) use the Venice web app, so the proxy cannot work here.')
-    console.log('Datacenter IPs are often blocked; run the proxy on a home connection, or route this machine through one.')
+    say(`BLOCKED: ${result.reason}.`)
+    say('Cloudflare does not let this machine (its IP or its TLS client) use the Venice web app, so the proxy cannot work here.')
+    say('Datacenter IPs are often blocked; run the proxy on a home connection, or route this machine through one.')
   } else {
-    console.log(`unknown: ${result.reason}`)
+    say(`unknown: ${result.reason}`)
   }
-  process.exit(EXIT[result.verdict])
+  // not process.exit(): see doctor.mjs (libuv assertion on Windows)
+  process.exitCode = EXIT[result.verdict]
 }
 
 const isMain = () => {

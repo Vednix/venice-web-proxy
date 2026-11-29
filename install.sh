@@ -126,6 +126,12 @@ fi
 say() { printf '%s\n' "$@"; }
 ok() { printf '  %s[ok]%s %s\n' "$C_GREEN" "$C_OFF" "$*"; }
 note() { printf '  %s%s%s\n' "$C_DIM" "$*" "$C_OFF"; }
+# One look everywhere: banner, step, section headings, row label/value lines,
+# option lines, and ok / warn / note messages.
+section() { printf '\n   %s%s%s\n' "${2:-$C_CYAN}" "$1" "$C_OFF"; } # section "Title" [colour]
+row() { # row Label Value [note]
+  printf '   %s%-12s%s%s%s%s\n' "$C_DIM" "$1" "$C_OFF" "$2" "${3:+   $C_DIM}" "${3:+$3$C_OFF}"
+}
 warn() { printf '  %s[!]  %s%s\n' "$C_YELLOW" "$*" "$C_OFF" >&2; }
 die() { printf '\n  %serror: %s%s\n' "$C_RED" "$*" "$C_OFF" >&2; exit 1; }
 step() { printf '\n  %s[%s]%s %s%s%s\n' "$C_CYAN" "$1" "$C_OFF" "$C_BOLD" "$2" "$C_OFF"; }
@@ -177,20 +183,40 @@ while [ $# -gt 0 ]; do
 done
 
 # Questions go to the terminal even when the script itself comes from `curl | sh`.
+CAN_GO_BACK=0 # the menu sets it: the questions then offer "0) Back"
+WENT_BACK=0
 TTY=0
 if [ "$YES" = 0 ] && [ -t 1 ] && (: </dev/tty) 2>/dev/null; then TTY=1; fi
 
+# Prompts look the same everywhere: "  > Question [default]: ", the default
+# dimmed; for yes/no the yes in green and the no in red.
+prompt_line() { # prompt_line "Question [hint]: " [coloured hint]
+  text=$(printf '%s' "$1" | sed 's/^ *//')
+  body=$(printf '%s' "$text" | sed -e 's/ *\[[^]]*\][: ]*$//' -e 's/[: ]*$//')
+  hint=${2:-$(printf '%s' "$text" | sed -n 's/.*\[\([^]]*\)\][: ]*$/\1/p')}
+  if [ -n "$hint" ]; then
+    printf '  %s> %s%s %s[%s%s%s]%s: ' "$C_BOLD" "$body" "$C_OFF" "$C_DIM" "$C_OFF" "$hint" "$C_DIM" "$C_OFF" >/dev/tty
+  else
+    case "$text" in
+      *:|*': ') printf '  %s> %s%s: ' "$C_BOLD" "$body" "$C_OFF" >/dev/tty ;;
+      *) printf '  %s> %s%s ' "$C_BOLD" "$body" "$C_OFF" >/dev/tty ;;
+    esac
+  fi
+}
 ask() { # ask "prompt" default -> REPLY
-  printf '%s' "$1" >/dev/tty
+  prompt_line "$1"
   IFS= read -r REPLY </dev/tty || REPLY=""
   [ -n "$REPLY" ] || REPLY=${2-}
 }
 yesno() { # yesno "prompt" y|n
-  ask "$1" "$2"
+  if [ "$2" = y ]; then hint="${C_GREEN}Y${C_DIM}/${C_RED}n${C_OFF}"; else hint="${C_GREEN}y${C_DIM}/${C_RED}N${C_OFF}"; fi
+  prompt_line "$1" "$hint"
+  IFS= read -r REPLY </dev/tty || REPLY=""
+  [ -n "$REPLY" ] || REPLY=$2
   case "$REPLY" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
 ask_secret() { # no echo while pasting
-  printf '%s' "$1" >/dev/tty
+  prompt_line "$1"
   trap 'stty echo </dev/tty 2>/dev/null; exit 130' INT TERM
   stty -echo </dev/tty 2>/dev/null || true
   IFS= read -r REPLY </dev/tty || REPLY=""
@@ -247,19 +273,18 @@ settle_settings() {
   if [ "$1" = ask ] && [ "$TTY" = 1 ] && [ -z "$OPT_HOST" ]; then
     default=1
     is_loopback "$HOST" || default=2
-    say ""
-    say "Who will use the proxy?"
-    say "  1) only this computer (127.0.0.1)"
-    say "  2) other computers too: a server for OpenCode, Codex, Open WebUI or Jan"
-    say "     elsewhere (0.0.0.0, protected by an API key)"
+    say "    1) Only this computer ${C_DIM}(simplest)${C_OFF}"
+    say "    2) Other devices too ${C_DIM}(another PC, a phone, a server running Open WebUI; protected by an API key)${C_OFF}"
+    if [ "$CAN_GO_BACK" = 1 ]; then say "    0) Back ${C_DIM}(change nothing)${C_OFF}"; fi
     ask "Choose [$default]: " "$default"
+    if [ "$CAN_GO_BACK" = 1 ] && [ "$REPLY" = 0 ]; then WENT_BACK=1; return 0; fi
     case "$REPLY" in
       2) is_loopback "$HOST" && HOST=0.0.0.0 ;;
       *) HOST=127.0.0.1 ;;
     esac
   fi
   if [ "$1" = ask ] && [ "$TTY" = 1 ] && [ -z "$OPT_PORT" ]; then
-    ask "Port [$PORT]: " "$PORT"
+    ask "Port (Enter keeps it) [$PORT]: " "$PORT"
     PORT=$REPLY
   fi
   valid_port "$PORT" || die "not a port: $PORT"
@@ -631,12 +656,12 @@ sign_in() {
     window=0
     if [ "$desktop" = 1 ] && [ "$(node "$INSTALL_DIR/src/login.mjs" --list-browsers 2>/dev/null || echo '[]')" != "[]" ]; then window=1; fi
     if [ "$window" = 1 ]; then default=1; elif [ "$desktop" = 1 ]; then default=2; else default=3; fi
-    say ""
-    say "Sign in to venice.ai:"
-    [ "$window" = 1 ] && say "  1) sign in with a browser window (recommended: sign in there, then close the window)"
-    say "  2) read the cookie from a browser on this computer (Brave, Chrome, Edge, Chromium)"
-    say "  3) paste the cookie from a browser on another computer (servers)"
+    [ "$window" = 1 ] && say "    1) Sign in with a browser window ${C_DIM}(recommended: sign in there, then close the window)${C_OFF}"
+    say "    2) Read the cookie from a browser on this computer ${C_DIM}(Brave, Chrome, Edge, Chromium)${C_OFF}"
+    say "    3) Paste the cookie from a browser on another computer ${C_DIM}(servers)${C_OFF}"
+    if [ "$CAN_GO_BACK" = 1 ]; then say "    0) Back ${C_DIM}(keep the current sign-in)${C_OFF}"; fi
     ask "Choose [$default]: " "$default"
+    if [ "$CAN_GO_BACK" = 1 ] && [ "$REPLY" = 0 ]; then WENT_BACK=1; return 1; fi
     case "$REPLY" in
       1)
         if [ "$window" = 1 ]; then
@@ -672,12 +697,7 @@ show_details() {
   HOST=$(env_get VENICE_WEB_HOST); HOST=${HOST:-127.0.0.1}
   PORT=$(env_get VENICE_WEB_PORT); PORT=${PORT:-3456}
   KEY=$(env_get VENICE_WEB_API_KEY)
-  line="  ----------------------------------------------------------"
-  row() { printf '   %s%-9s%s %s%s%s%s\n' "$C_DIM" "$1" "$C_OFF" "$C_BOLD" "$2" "$C_OFF" "${3:+   $C_DIM$3$C_OFF}"; }
-  say ""
-  printf '%s%s%s\n' "$C_GREEN" "$line" "$C_OFF"
-  printf '   %sPut these into your app (Open WebUI, Jan, OpenCode, ...)%s\n' "$C_GREEN" "$C_OFF"
-  printf '%s%s%s\n' "$C_GREEN" "$line" "$C_OFF"
+  section "Put these into your app (Open WebUI, Jan, OpenCode, ...)" "$C_GREEN"
   if is_loopback "$HOST"; then
     row "Base URL" "http://127.0.0.1:$PORT/v1" "(this computer only)"
   else
@@ -687,8 +707,8 @@ show_details() {
   fi
   if [ -n "$KEY" ]; then row "API key" "$KEY"; else row "API key" "none needed" "(type anything if the app insists)"; fi
   row "Models" "pick any in your app" "(a good start: deepseek-v4-1-flash-uncensored)"
-  if account=$(signed_in_as); then row "Account" "$account"; else printf '   %s%-9s%s %snot signed in yet%s\n' "$C_DIM" "Account" "$C_OFF" "$C_YELLOW" "$C_OFF"; fi
-  printf '%s%s%s\n' "$C_GREEN" "$line" "$C_OFF"
+  if account=$(signed_in_as); then row "Account" "$account"; else row "Account" "${C_YELLOW}not signed in yet${C_OFF}"; fi
+  say ""
   if ! is_loopback "$HOST"; then
     note "Open TCP port $PORT in the firewall, ideally only for the devices that use it:"
     note "  sudo ufw allow from <client IP> to any port $PORT proto tcp"
@@ -863,14 +883,17 @@ uninstall() {
   rm -rf "$INSTALL_DIR"
   if [ "$PURGE" = 1 ]; then
     rm -rf "$CONFIG_DIR"
-    say "removed $INSTALL_DIR and $CONFIG_DIR (session, settings, log)"
+    ok "removed $INSTALL_DIR and $CONFIG_DIR (session, settings, log)"
   else
-    say "removed $INSTALL_DIR (session and settings kept in $CONFIG_DIR; --purge deletes them)"
+    ok "removed $INSTALL_DIR (session and settings kept in $CONFIG_DIR; --purge deletes them)"
   fi
 }
 
 show_logs() {
-  if [ -f "$LOG_FILE" ]; then tail -n 40 "$LOG_FILE"; else say "no log yet ($LOG_FILE)"; fi
+  section "The end of the log"
+  note "$LOG_FILE"
+  say ""
+  if [ -f "$LOG_FILE" ]; then tail -n 40 "$LOG_FILE" | sed 's/^/   /'; else note "no log yet"; fi
 }
 
 run_doctor() {
@@ -964,7 +987,6 @@ menu_status() {
   account=$(signed_in_as || true)
   port=$(env_get VENICE_WEB_PORT); port=${port:-3456}
   address=$(env_get VENICE_WEB_HOST); address=${address:-127.0.0.1}
-  row() { printf '   %s%-10s%s %s\n' "$C_DIM" "$1" "$C_OFF" "$2"; }
   row Account "${account:-${C_YELLOW}not signed in${C_OFF}}"
   row Address "$address:$port"
   if HOST=$address wait_once "$port"; then row Running "${C_GREEN}yes${C_OFF}"; else row Running "${C_YELLOW}no${C_OFF}"; fi
@@ -977,16 +999,15 @@ menu_status() {
   esac
 }
 
-section() { printf '\n   %s%s%s\n' "$C_CYAN" "$1" "$C_OFF"; }
+
 
 # Start, restart or stop, depending on whether it runs. Returns 1 for "Back".
 control_proxy() {
-  say ""
   if service_running; then
-    say "  The proxy is running."
-    say "  1) Restart it (picks up new settings and a new sign-in)"
-    say "  2) Stop it (your apps get no answer until you start it again)"
-    say "  0) Back"
+    section "The proxy is running" "$C_GREEN"
+    say "    1) Restart it ${C_DIM}(picks up new settings and a new sign-in)${C_OFF}"
+    say "    2) Stop it ${C_DIM}(your apps get no answer until you start it again)${C_OFF}"
+    say "    0) Back"
     ask "Choose [1]: " 1
     case "$REPLY" in
       1) restart_checked ;;
@@ -994,9 +1015,9 @@ control_proxy() {
       *) return 1 ;;
     esac
   else
-    say "  The proxy is stopped."
-    say "  1) Start it"
-    say "  0) Back"
+    section "The proxy is stopped" "$C_YELLOW"
+    say "    1) Start it"
+    say "    0) Back"
     ask "Choose [1]: " 1
     case "$REPLY" in
       1) restart_checked ;;
@@ -1049,14 +1070,25 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     case "$REPLY" in
       1) show_details ;;
       2) control_proxy || continue ;;
-      3) if sign_in force; then restart_checked; ok "signed in as $(signed_in_as)"; else warn "not signed in"; fi ;;
-      4) settle_settings ask; restart_checked
+      3) section "Sign in to venice.ai"
+         CAN_GO_BACK=1; WENT_BACK=0
+         if sign_in force; then CAN_GO_BACK=0; restart_checked; ok "signed in as $(signed_in_as)"
+         else CAN_GO_BACK=0; [ "$WENT_BACK" = 1 ] && continue; warn "not signed in"; fi ;;
+      4) section "Who will use the proxy?"
+         CAN_GO_BACK=1; WENT_BACK=0
+         settle_settings ask
+         CAN_GO_BACK=0
+         [ "$WENT_BACK" = 0 ] || continue
+         restart_checked
          if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
          show_details ;;
-      5) if node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty; then
+      5) section "Which models should your apps see?"
+         set +e; node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty; code=$?; set -e
+         # 0: saved; 3: "Back", nothing changed
+         if [ "$code" = 0 ]; then
            restart_checked
            if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
-         fi ;;
+         elif [ "$code" = 3 ]; then continue; fi ;;
       6) if autostart_on; then
            set_autostart 0 && ok "it no longer starts at boot (it keeps running until you stop it or the computer restarts)"
          else
@@ -1191,10 +1223,7 @@ fi
 show_details
 if [ "$SYNC" = 1 ]; then note "OpenCode: restart it and pick a venice-web model."; fi
 if ! signed_in_as >/dev/null && [ "$TTY" = 1 ]; then
-  say ""
-  printf '  %s----------------------------------------------------------%s\n' "$C_YELLOW" "$C_OFF"
-  printf '   %sNEXT STEP: sign in to venice.ai%s\n' "$C_YELLOW" "$C_OFF"
-  printf '  %s----------------------------------------------------------%s\n' "$C_YELLOW" "$C_OFF"
+  section "NEXT STEP: sign in to venice.ai" "$C_YELLOW"
   say "  The proxy runs, but cannot answer your apps until it is signed in."
   if yesno "  Sign in now? [Y/n] " y; then
     if sign_in force; then restart_service; fi

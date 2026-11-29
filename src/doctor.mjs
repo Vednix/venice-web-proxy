@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { apiKey, chatRoute, host, isLoopback, opencodeConfig, port, providerID, sessionFile, transport } from './lib/config.mjs'
 import { curlTlsArgs, findCurl } from './lib/curl.mjs'
 import { MODELS, configDrift, describeDrift, routeFor } from './lib/models.mjs'
-import { log, warn } from './lib/log.mjs'
+import { warn } from './lib/log.mjs'
 import { accountProblem, probeAccount } from './lib/venice.mjs'
 import { visibleTextModels } from './lib/model-filter.mjs'
 import { probe } from './preflight.mjs'
@@ -54,12 +54,20 @@ const isLocalBase = (url) => {
   }
 }
 
+// One line per check, printed as soon as it is known, in the installers'
+// style: [ok] / [x] / [i]. Colours on a terminal; the Windows installer reads
+// the same markers and colours them itself.
+const tty = process.stdout.isTTY && !process.env.NO_COLOR
+const paint = (code, text) => (tty ? `\x1b[${code}m${text}\x1b[0m` : text)
+const say = (text = '') => process.stdout.write(`${text}\n`)
+
 const results = []
 const check = (ok, label, detail = '', fix = '') => {
   results.push({ ok, label, detail, fix })
-  log(`${ok ? ' ok ' : 'FAIL'}  ${label}${detail ? ` - ${detail}` : ''}`)
+  const mark = ok ? paint(32, '[ok]') : paint(31, '[x] ')
+  say(`  ${mark} ${label}${detail ? paint(2, ` - ${detail}`) : ''}`)
 }
-const info = (text) => log(` info  ${text}`)
+const info = (text) => say(`  ${paint(2, `[i]  ${text}`)}`)
 
 async function proxyHealth(query = '') {
   const response = await fetch(`http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${port}/health${query}`, {
@@ -154,20 +162,22 @@ async function main() {
 
   check(Object.keys(MODELS).length > 0, 'model catalogue')
 
-  log('')
+  say()
   const failed = results.filter((result) => !result.ok)
-  if (!failed.length) log('all checks passed')
+  if (!failed.length) say(`  ${paint(32, 'All checks passed.')}`)
   else {
-    log(`${failed.length} check(s) failed. What to do:`)
-    for (const result of failed) if (result.fix) log(`  - ${result.label}: ${result.fix}`)
+    say(`  ${paint(33, `${failed.length === 1 ? '1 check' : `${failed.length} checks`} failed. What to do:`)}`)
+    for (const result of failed) if (result.fix) say(`  ${paint(33, '-')} ${result.label}: ${result.fix}`)
   }
 
   if (failed.length && args.includes('--fix')) {
-    log('')
+    say()
     const { spawnSync } = await import('node:child_process')
     spawnSync(process.execPath, [fileURLToPath(new URL('./sync.mjs', import.meta.url))], { stdio: 'inherit' })
   }
-  process.exit(failed.length ? 1 : 0)
+  // not process.exit(): on Windows that can abort with a libuv assertion
+  // (UV_HANDLE_CLOSING) while fetch's sockets are still closing
+  process.exitCode = failed.length ? 1 : 0
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)

@@ -71,6 +71,8 @@ $script:MenuDone = $false
 $script:Quit = $false
 $script:CloseText = 'Press Enter to close'
 $script:UpdateState = $null
+$script:WentBack = $false
+$script:SkipPause = $false
 
 # ------------------------------------------------------------------ look and feel
 
@@ -94,7 +96,14 @@ function Step([string]$Number, [string]$Title) {
   Write-Host $Title -ForegroundColor White
 }
 
-function Section([string]$Title) { Write-Host ''; Write-Host "   $Title" -ForegroundColor DarkCyan }
+# One look everywhere: Banner, Step, Section headings, Row label/value lines,
+# Option lines, and Ok / Warn / Dim messages.
+function Section([string]$Title, [string]$Color = 'DarkCyan') { Write-Host ''; Write-Host "   $Title" -ForegroundColor $Color }
+function Row([string]$Label, [string]$Value, [string]$Color = 'White', [string]$Note = '') {
+  Write-Host ('   {0,-12}' -f $Label) -ForegroundColor DarkGray -NoNewline
+  if ($Note) { Write-Host $Value -ForegroundColor $Color -NoNewline; Write-Host "   $Note" -ForegroundColor DarkGray }
+  else { Write-Host $Value -ForegroundColor $Color }
+}
 function Option([string]$Key, [string]$Text, [string]$Hint = '') {
   Write-Host "    $Key) " -ForegroundColor Cyan -NoNewline
   Write-Host $Text -NoNewline
@@ -111,9 +120,15 @@ function Ask([string]$Prompt, [string]$Default = '') {
 }
 
 function AskYesNo([string]$Prompt, [bool]$Default) {
-  $hint = if ($Default) { 'Y/n' } else { 'y/N' }
+  # the default in capitals; yes in green, no in red
+  $yes = if ($Default) { 'Y' } else { 'y' }
+  $no = if ($Default) { 'n' } else { 'N' }
   Write-Host "  > $Prompt" -ForegroundColor White -NoNewline
-  Write-Host " [$hint]: " -ForegroundColor DarkGray -NoNewline
+  Write-Host ' [' -ForegroundColor DarkGray -NoNewline
+  Write-Host $yes -ForegroundColor Green -NoNewline
+  Write-Host '/' -ForegroundColor DarkGray -NoNewline
+  Write-Host $no -ForegroundColor Red -NoNewline
+  Write-Host ']: ' -ForegroundColor DarkGray -NoNewline
   $answer = Read-Host
   if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
   return $answer.Trim().ToLower().StartsWith('y')
@@ -128,26 +143,29 @@ function AskSecret([string]$Prompt) {
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
-# Runs node and shows its lines dimmed, without their timestamps. Returns
-# only the exit code (node's stderr never becomes a PowerShell error).
+# Runs node and shows its lines as they come: doctor's [ok] / [x] / [i]
+# markers in colour, everything else dimmed, without timestamps. Returns only
+# the exit code (node's stderr never becomes a PowerShell error).
+function Write-NodeLine($Line) {
+  $text = if ($Line -is [Management.Automation.ErrorRecord]) { $Line.Exception.Message } else { [string]$Line }
+  $text = ($text -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z\s+', '').Trim()
+  if (-not $text) { return }
+  if ($text -match '^\[ok\]\s*(.*)$') { Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host $Matches[1] }
+  elseif ($text -match '^\[x\]\s*(.*)$') { Write-Host '  [x]  ' -ForegroundColor Red -NoNewline; Write-Host $Matches[1] -ForegroundColor Red }
+  elseif ($text -match '^\[i\]\s*(.*)$') { Dim "[i]  $($Matches[1])" }
+  elseif ($text -match 'What to do:$' -or $text -match '^- ') { Write-Host "  $text" -ForegroundColor Yellow }
+  elseif ($text -eq 'All checks passed.') { Write-Host "  $text" -ForegroundColor Green }
+  else { Dim "  $text" }
+}
+
 function Invoke-Node {
   param([string[]]$Arguments, [string]$InputText = $null, [switch]$Quiet)
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    if ($null -ne $InputText) { $lines = $InputText | & $script:NodeExe @Arguments 2>&1 }
-    else { $lines = & $script:NodeExe @Arguments 2>&1 }
-    foreach ($line in $lines) {
-      $text = if ($line -is [Management.Automation.ErrorRecord]) { $line.Exception.Message } else { [string]$line }
-      $text = ($text -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z\s+', '').TrimEnd()
-      if (-not $text -or $Quiet) { continue }
-      # doctor's verdicts in colour, everything else dimmed
-      if ($text -match '^FAIL\s') { Write-Host "    $text" -ForegroundColor Red }
-      elseif ($text -match '^ok\s') { Write-Host "    $text" -ForegroundColor DarkGreen }
-      elseif ($text -match 'What to do:$' -or $text -match '^- ') { Write-Host "    $text" -ForegroundColor Yellow }
-      elseif ($text -eq 'all checks passed') { Write-Host "    $text" -ForegroundColor Green }
-      else { Dim "  $text" }
-    }
+    # a pipeline, not a variable: each line shows up as soon as node prints it
+    if ($null -ne $InputText) { $InputText | & $script:NodeExe @Arguments 2>&1 | ForEach-Object { if (-not $Quiet) { Write-NodeLine $_ } } }
+    else { & $script:NodeExe @Arguments 2>&1 | ForEach-Object { if (-not $Quiet) { Write-NodeLine $_ } } }
     return $LASTEXITCODE
   } finally { $ErrorActionPreference = $previous }
 }
@@ -206,7 +224,7 @@ function New-ApiKey {
 
 # Settles host, port and key from the options, the settings file and (when
 # $AskQuestions) the answers, then writes them.
-function Set-Settings([bool]$AskQuestions) {
+function Set-Settings([bool]$AskQuestions, [switch]$CanGoBack) {
   $currentHost = Get-Setting 'VENICE_WEB_HOST'
   $currentPort = Get-Setting 'VENICE_WEB_PORT'
   $currentKey = Get-Setting 'VENICE_WEB_API_KEY'
@@ -217,7 +235,9 @@ function Set-Settings([bool]$AskQuestions) {
     $default = if (Test-Loopback $script:HostValue) { '1' } else { '2' }
     Option '1' 'Only this computer' '(simplest)'
     Option '2' 'Other devices too' '(another PC, a phone, a server running Open WebUI; protected by an API key)'
+    if ($CanGoBack) { Option '0' 'Back' '(change nothing)' }
     $choice = Ask 'Choose' $default
+    if ($CanGoBack -and $choice -eq '0') { $script:WentBack = $true; return }
     if ($choice -eq '2') { if (Test-Loopback $script:HostValue) { $script:HostValue = '0.0.0.0' } } else { $script:HostValue = '127.0.0.1' }
     $script:PortValue = Ask 'Port (Enter keeps it)' $script:PortValue
   } elseif ($AskQuestions -and $Interactive -and $Port -le 0) {
@@ -442,13 +462,16 @@ function SignIn-Paste {
   return $false
 }
 
-function Invoke-SignIn {
+function Invoke-SignIn([switch]$CanGoBack) {
   $browsers = @(Get-Browsers)
   $ok = $false
   if ($browsers.Count) {
     Option '1' 'Sign in with a browser window' '(recommended)'
     Option '2' 'Paste the login cookie' '(advanced, or a browser on another computer)'
-    if ((Ask 'Choose' '1') -ne '2') {
+    if ($CanGoBack) { Option '0' 'Back' '(keep the current sign-in)' }
+    $choice = Ask 'Choose' '1'
+    if ($CanGoBack -and $choice -eq '0') { $script:WentBack = $true; return $false }
+    if ($choice -ne '2') {
       $browser = $browsers[0]
       if ($browsers.Count -gt 1) {
         Say 'Which browser?'
@@ -461,6 +484,7 @@ function Invoke-SignIn {
     } else { $ok = SignIn-Paste }
   } else {
     Dim 'No Edge, Chrome or Brave found here, so the cookie is copied by hand.'
+    if ($CanGoBack -and -not (AskYesNo 'Paste the login cookie now?' $true)) { $script:WentBack = $true; return $false }
     $ok = SignIn-Paste
   }
   if ($ok) { Ok "signed in as $(Get-Account)" } else { Warn 'not signed in yet: open "Venice Web Proxy" in the Start menu and pick "Sign in again"' }
@@ -474,25 +498,18 @@ function Show-Details {
   $portValue = Get-Setting 'VENICE_WEB_PORT'; if (-not $portValue) { $portValue = '3456' }
   $keyValue = Get-Setting 'VENICE_WEB_API_KEY'
   $account = Get-Account
-  Write-Host ''
-  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
-  Write-Host '   Put these into your app (Open WebUI, Jan, OpenCode, ...)' -ForegroundColor Green
-  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  Section 'Put these into your app (Open WebUI, Jan, OpenCode, ...)' 'Green'
   if (Test-Loopback $hostValue) {
-    Write-Host '   Base URL  ' -ForegroundColor DarkGray -NoNewline; Write-Host "http://127.0.0.1:$portValue/v1" -ForegroundColor White
+    Row 'Base URL' "http://127.0.0.1:$portValue/v1" 'White' '(this PC only)'
   } else {
     $addresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' })
-    Write-Host '   Base URL  ' -ForegroundColor DarkGray -NoNewline; Write-Host "http://127.0.0.1:$portValue/v1" -ForegroundColor White -NoNewline; Write-Host '   (on this PC)' -ForegroundColor DarkGray
-    foreach ($address in $addresses) {
-      Write-Host '             ' -NoNewline; Write-Host "http://$($address.IPAddress):$portValue/v1" -ForegroundColor White -NoNewline; Write-Host "   (other devices, $($address.InterfaceAlias))" -ForegroundColor DarkGray
-    }
+    Row 'Base URL' "http://127.0.0.1:$portValue/v1" 'White' '(on this PC)'
+    foreach ($address in $addresses) { Row '' "http://$($address.IPAddress):$portValue/v1" 'White' "(other devices, $($address.InterfaceAlias))" }
   }
-  Write-Host '   API key   ' -ForegroundColor DarkGray -NoNewline
-  if ($keyValue) { Write-Host $keyValue -ForegroundColor White } else { Write-Host 'none needed (type anything if the app insists)' -ForegroundColor White }
-  Write-Host '   Models    ' -ForegroundColor DarkGray -NoNewline; Write-Host 'pick any in your app' -ForegroundColor White -NoNewline; Write-Host "   (a good start: $DefaultModel)" -ForegroundColor DarkGray
-  Write-Host '   Account   ' -ForegroundColor DarkGray -NoNewline
-  if ($account) { Write-Host $account -ForegroundColor White } else { Write-Host 'not signed in yet' -ForegroundColor Yellow }
-  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  if ($keyValue) { Row 'API key' $keyValue } else { Row 'API key' 'none needed' 'White' '(type anything if the app insists)' }
+  Row 'Models' 'pick any in your app' 'White' "(a good start: $DefaultModel)"
+  if ($account) { Row 'Account' $account } else { Row 'Account' 'not signed in yet' 'Yellow' }
+  Write-Host ''
   if (-not (Test-Loopback $hostValue)) { Dim 'Plain HTTP: on a network you do not trust, the key and the chats can be read on the way.' }
   if (Test-Autostart) { Dim 'It runs in the background and starts by itself when you sign in to Windows.' }
   else { Dim 'It runs in the background until you sign out; it does not start with Windows.' }
@@ -503,7 +520,11 @@ function Show-Details {
 }
 
 function Show-Log {
-  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 -Encoding UTF8 } else { Dim "no log yet ($LogFile)" }
+  Section 'The end of the log'
+  Dim $LogFile
+  Write-Host ''
+  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 -Encoding UTF8 | ForEach-Object { Write-Host "   $_" -ForegroundColor Gray } }
+  else { Dim 'no log yet' }
 }
 
 # Stop-Process returns before Windows lets go of the files; retry a few times.
@@ -555,10 +576,7 @@ function Remove-Proxy([bool]$RemoveData) {
     if (Remove-Folder $ConfigDir) { Ok "deleted the sign-in, settings and log ($ConfigDir)" }
   }
   Remove-FirewallRules
-  Write-Host ''
-  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
-  Write-Host '   Venice Web Proxy is uninstalled.' -ForegroundColor Green
-  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  Section 'Venice Web Proxy is uninstalled.' 'Green'
   if (-not $RemoveData) { Dim "Your sign-in and settings stay in ${ConfigDir}: installing again reuses them." }
   Dim 'Node.js stays installed (other programs may use it); remove it in Settings > Apps if you like.'
   if ($here -and (Test-Path $here)) { Set-Location -Path $here }
@@ -736,10 +754,7 @@ function Install-All([bool]$AskQuestions, [bool]$ForceLogin) {
 # The last thing people read: either "done" or the one step still missing.
 function Complete-Install {
   if (-not (Get-Account) -and $Interactive) {
-    Write-Host ''
-    Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkYellow
-    Write-Host '   NEXT STEP: sign in to venice.ai' -ForegroundColor Yellow
-    Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkYellow
+    Section 'NEXT STEP: sign in to venice.ai' 'Yellow'
     Say 'The proxy runs, but cannot answer your apps until it is signed in.'
     if (AskYesNo 'Sign in now?' $true) {
       if (Invoke-SignIn) { Restart-Proxy }
@@ -794,25 +809,21 @@ function Show-Menu {
   $account = Get-Account
   Banner
   Write-Host ''
-  Write-Host '   Account    ' -ForegroundColor DarkGray -NoNewline
-  if ($account) { Write-Host $account -ForegroundColor White } else { Write-Host 'not signed in' -ForegroundColor Yellow }
+  if ($account) { Row 'Account' $account } else { Row 'Account' 'not signed in' 'Yellow' }
   $menuHost = Get-Setting 'VENICE_WEB_HOST'; if (-not $menuHost) { $menuHost = '127.0.0.1' }
   $menuPort = Get-Setting 'VENICE_WEB_PORT'; if (-not $menuPort) { $menuPort = '3456' }
-  Write-Host '   Address    ' -ForegroundColor DarkGray -NoNewline; Write-Host "${menuHost}:$menuPort" -ForegroundColor White
-  Write-Host '   Running    ' -ForegroundColor DarkGray -NoNewline
+  Row 'Address' "${menuHost}:$menuPort"
   $running = Wait-ProxyOnce
-  if ($running) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
+  if ($running) { Row 'Running' 'yes' 'Green' } else { Row 'Running' 'no' 'Yellow' }
   $autostart = Test-Autostart
-  Write-Host '   At sign-in ' -ForegroundColor DarkGray -NoNewline
-  if ($autostart) { Write-Host 'starts automatically' -ForegroundColor Green } else { Write-Host 'does not start' -ForegroundColor Yellow }
+  if ($autostart) { Row 'At sign-in' 'starts automatically' 'Green' } else { Row 'At sign-in' 'does not start' 'Yellow' }
   # asked once per menu, not at every return to it
   if (-not $script:UpdateState) { $script:UpdateState = Get-UpdateState }
-  Write-Host '   Version    ' -ForegroundColor DarkGray -NoNewline
   switch ($script:UpdateState) {
-    'current' { Write-Host 'up to date' -ForegroundColor Green }
-    'available' { Write-Host '[?] a new version is available: pick 9 to update' -ForegroundColor Yellow }
-    'norecord' { Write-Host 'unknown (update once and the menu tells you when a new version is out)' -ForegroundColor DarkGray }
-    default { Write-Host 'could not check for updates (no answer from GitHub)' -ForegroundColor DarkGray }
+    'current' { Row 'Version' 'up to date' 'Green' }
+    'available' { Row 'Version' '[?] a new version is available: pick 9 to update' 'Yellow' }
+    'norecord' { Row 'Version' 'unknown (update once and the menu tells you when a new version is out)' 'DarkGray' }
+    default { Row 'Version' 'could not check for updates (no answer from GitHub)' 'DarkGray' }
   }
   Section 'Use it'
   Option '1' 'Show how to connect your apps'
@@ -836,11 +847,19 @@ function Show-Menu {
   switch (Ask 'Choose' '1') {
     '1' { Show-Details }
     '2' { Control-Proxy ($running -or [bool](Get-ProxyProcesses)) }
-    '3' { if (Invoke-SignIn) { Restart-Proxy } }
+    '3' {
+      $script:WentBack = $false
+      $signedIn = Invoke-SignIn -CanGoBack
+      if ($script:WentBack) { $script:SkipPause = $true } elseif ($signedIn) { Restart-Proxy }
+    }
     '4' {
-      Set-Settings $true
-      if (-not (Test-Loopback $script:HostValue)) { Add-FirewallRule }
-      Invoke-Sync; Restart-Proxy; Show-Details
+      $script:WentBack = $false
+      Set-Settings $true -CanGoBack
+      if ($script:WentBack) { $script:SkipPause = $true }
+      else {
+        if (-not (Test-Loopback $script:HostValue)) { Add-FirewallRule }
+        Invoke-Sync; Restart-Proxy; Show-Details
+      }
     }
     '5' {
       # straight to the console: it asks questions, and the menu's own output
@@ -848,7 +867,8 @@ function Show-Menu {
       Write-Host ''
       $chooserPath = Join-Path $InstallDir 'src\choose-models.mjs'
       $chooser = Start-Process -FilePath $script:NodeExe -ArgumentList @("`"$chooserPath`"") -NoNewWindow -Wait -PassThru
-      if ($chooser.ExitCode -ne 1) { Invoke-Sync; Restart-Proxy }
+      # 0: saved; 3: "Back", nothing changed
+      if ($chooser.ExitCode -eq 0) { Invoke-Sync; Restart-Proxy } elseif ($chooser.ExitCode -eq 3) { $script:SkipPause = $true }
     }
     '6' {
       if ($autostart) { Disable-Autostart; Ok 'it no longer starts when you sign in to Windows (it keeps running until you stop it or sign out)' }
@@ -876,9 +896,8 @@ function Show-Menu {
 
 # Start, restart or stop, depending on whether it runs; "Back" skips the pause.
 function Control-Proxy([bool]$Running) {
-  Write-Host ''
   if ($Running) {
-    Say 'The proxy is running.'
+    Section 'The proxy is running' 'Green'
     Option '1' 'Restart it' '(picks up new settings and a new sign-in)'
     Option '2' 'Stop it' '(your apps get no answer until you start it again)'
     Option '0' 'Back'
@@ -888,7 +907,7 @@ function Control-Proxy([bool]$Running) {
       default { $script:SkipPause = $true }
     }
   } else {
-    Say 'The proxy is stopped.'
+    Section 'The proxy is stopped' 'Yellow'
     Option '1' 'Start it'
     Option '0' 'Back'
     switch (Ask 'Choose' '1') {

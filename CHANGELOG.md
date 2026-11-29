@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **One look in every screen, a way back, and a diagnosis that streams.**
+  Both installers share the same building blocks: section headings,
+  label/value rows (status, connection details), option lines, prompts as
+  `> Question [default]:` with yes in green and no in red. The connection
+  details, the log, start/restart/stop, the sign-in step and the
+  uninstall summary use them instead of their own boxes. Sign in again,
+  who can use it, and the model chooser offer `0) Back` (the chooser exits
+  with 3 and nothing is written). Doctor prints `[ok]` / `[x]` / `[i]` as
+  each check finishes (Windows used to show everything at the end) and
+  ends with `process.exitCode` instead of `process.exit()`, which on
+  Windows could abort with a libuv assertion (`UV_HANDLE_CLOSING`).
+
 - **Fix (Windows): installing right after an uninstall could lose the new
   install.** When the program folder was still in use, the uninstaller
   scheduled a delete 5 seconds later, which then removed the freshly
