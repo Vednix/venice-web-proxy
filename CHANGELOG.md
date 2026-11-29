@@ -9,9 +9,10 @@
   characters]`). `VENICE_WEB_LOG_LEVEL` picks what is written: `standard`
   (the default), `full` (with the quotes, for troubleshooting), `errors`
   (problems and warnings only) or `off` (nothing). In both menus, option 9
-  is now *Logs (view, delete, log level)*: it shows the log, then offers
-  the levels and *Delete log files* (`src/log-settings.mjs`), and warns
-  when older lines still hold message text. The proxy writes its level at
+  is now *Logs*, with *View the last 40 lines*, *Change the log level* and
+  *Delete log files* (`src/log-settings.mjs`; the log, `debug.log`, the
+  last diagnosis report and a request dump). Choosing *Off* offers to
+  delete them all. It warns when older lines still hold message text. The proxy writes its level at
   start-up, and warns while `VENICE_WEB_DEBUG` writes full replies.
 
 - **A picture Venice refuses no longer stops the session.** When Venice
