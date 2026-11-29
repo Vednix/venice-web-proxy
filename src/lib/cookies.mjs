@@ -194,7 +194,7 @@ export function clientFromString(input) {
   }
   if (/(?:^|;\s*)__client_uat=/.test(text)) {
     // the cookie line of a venice.ai request: __client is sent to clerk.venice.ai only
-    throw new Error('this cookie line has no __client: it comes from a venice.ai request; copy it from a request to clerk.venice.ai (type clerk in the filter box)')
+    throw new Error('this cookie line has no __client: it comes from a venice.ai request; copy it from a request to clerk.venice.ai (filter by tokens, the POST request named tokens?...)')
   }
   throw new Error('no __client cookie found in the given value (copy it from a clerk.venice.ai request)')
 }

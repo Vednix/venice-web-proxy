@@ -360,10 +360,12 @@ login_with_cookie() { # login_with_cookie cookie user-agent
 paste_cookie() {
   say ""
   say "On a computer where you are signed in to venice.ai:"
-  say "  1. open https://venice.ai, press F12 and pick the Network tab"
-  say "  2. reload the page and click a request to clerk.venice.ai"
+  say "  1. open https://venice.ai, press F12, pick the Network tab and reload the page"
+  say "  2. type tokens in the filter box and click the POST request to clerk.venice.ai"
+  say "     named tokens?... (it repeats every minute or so: wait for it if needed)"
   say "  3. under Request Headers, copy the whole value of \"cookie\" (it holds __client=...)"
   say "     and the value of \"user-agent\""
+  say "  (or: Application tab > Storage > Cookies > clerk.venice.ai > the Value of __client)"
   say "The cookie is your venice.ai login: paste it only here and never share it."
   say ""
   attempt=0

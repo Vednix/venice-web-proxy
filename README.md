@@ -76,9 +76,11 @@ The installer asks how to sign in:
 
 1. On any computer, open **https://venice.ai** in Chrome or Edge and sign in.
 2. Press **F12** to open the developer tools and pick the **Network** tab.
-3. Press **F5** to reload the page, type `clerk` in the filter box and click one of the requests.
+3. Press **F5** to reload the page, type `tokens` in the filter box and click the **POST** request to `clerk.venice.ai` named `tokens?…`. The page sends it again every minute or so; if the list stays empty, wait a moment. (Only requests to `clerk.venice.ai` carry the login: the cookie line of other requests has `__client_uat` but no `__client`.)
 4. Under **Headers → Request Headers**, right-click the value of **cookie** and choose **Copy value**. It contains `__client=…`. The whole line, `__client=…` alone, or only the value after `=` all work.
 5. Paste it into the installer when it asks (it stays hidden). Then copy the value of **user-agent** from the same list and paste that too.
+
+Another place to find it: the **Application** tab → **Storage → Cookies** → `clerk.venice.ai` → the **Value** of `__client`.
 
 The cookie is your login: paste it only into the installer and never share it. It lasts a long time; if you sign out of venice.ai in that browser, it stops working and you sign in again from the menu. Do not copy the proxy's session file between computers: Venice renews the cookie as it is used, and two proxies sharing one sign each other out.
 
