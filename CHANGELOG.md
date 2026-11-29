@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **README: what gets installed and changed.** Every folder, service, setting
+  and download the installers touch, per system, and what uninstalling
+  removes.
+
 - **install.sh looks like the Windows installer and checks the port.**
   Coloured steps `[1/6]`..`[6/6]`, a highlighted box with what to put into
   the app, a "NEXT STEP" prompt to sign in when that is still missing, and

@@ -20,6 +20,8 @@ OpenCode, Codex         (your computer           (your account,
 
 ## Install
 
+The installers put everything in your own user folders and tell you what they do at each step; [What gets installed and changed](#what-gets-installed-and-changed) lists every file and setting they touch.
+
 ### Windows 10 and 11
 
 Open **PowerShell** (Start menu, type `powershell`), paste this line and press Enter:
@@ -160,6 +162,33 @@ Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IM
 
 Updating keeps your sign-in and settings. If OpenCode runs on another computer, run [its command](#opencode-on-another-computer) there again after an update so it learns about new models and limits.
 
+## What gets installed and changed
+
+Everything goes into your own user folders: no administrator rights are needed (except where noted), nothing is installed system-wide, and uninstalling removes it all.
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| The program | `%LOCALAPPDATA%\venice-web-proxy` | `~/.local/share/opencode-venice-web` | `~/.local/share/opencode-venice-web` |
+| Sign-in, settings, log | `%USERPROFILE%\.config\opencode\venice-web` | `~/.config/opencode/venice-web` | `~/.config/opencode/venice-web` |
+| Runs in the background through | a shortcut in your Startup folder, only if you said yes | `~/Library/LaunchAgents/ai.opencode.venice-web.plist` | `~/.config/systemd/user/ai.opencode.venice-web.service` |
+| Menu | Start menu entry "Venice Web Proxy" | run `install.sh` again | run `install.sh` again |
+
+The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linux only your user can read it), `env` (address, port, API key, model choices) and `proxy.log`.
+
+**What it changes elsewhere**
+
+- **OpenCode**, only if it is installed: in `~/.config/opencode/opencode.json` it adds or updates the `venice-web` provider and nothing else, except setting OpenCode's default model when you agree to it. Uninstalling takes that entry out again.
+- **Node.js**, only if it is missing or too old: Windows installs Node.js LTS with `winget` (Windows may ask for approval). On macOS and Linux the installer stops and tells you how to get it. Uninstalling leaves Node.js in place, since other programs may use it.
+- **Windows firewall**, only if other devices should reach the proxy: a rule named "Venice Web Proxy (TCP *port*)" (Windows asks for administrator approval). Uninstalling removes it.
+- **Linux, on a server:** if you agree, `loginctl enable-linger` keeps your user's services running after you log out.
+- **An older copy on the same port** is stopped and turned off only after you say so; the installer shows which program and which service it is first.
+
+**What it downloads and contacts**
+
+- The installer downloads this repository from GitHub (Windows: the zip; macOS/Linux: `git clone`), and Node.js through `winget` when needed. Nothing else is downloaded, and there are no other dependencies.
+- The proxy itself talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models).
+- Signing in reads only the venice.ai cookie: from a browser window the installer opens with a temporary profile (deleted afterwards), from your browser's cookie store on macOS/Linux (the browser's key is asked from the system keychain), or from what you paste.
+
 ## Is my connection blocked?
 
 Venice is behind Cloudflare, which refuses some internet addresses (datacenters and VPNs more often than home connections). The installer checks this first, and *Diagnose a problem* in the menu checks it again. To check a computer without installing anything, on macOS/Linux:
@@ -180,7 +209,7 @@ curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.
 - **Tool calls are emulated** through a text format the model is asked to follow. It works well in practice, and the proxy repairs or retries the rare broken answer. With reasoning set to high, the three DeepSeek/GLM Flash models sometimes stumble on tools; `low` avoids it.
 - **Fair use.** "Unlimited" is the website's fair use, and Cloudflare's bot checks apply.
 - **Not covered:** embeddings, audio, video and the `/responses` API need Venice's official API.
-- **Privacy.** The proxy talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models), sends what the website would send, and stores nothing but your login and settings, in `~/.config/opencode/venice-web` (`%USERPROFILE%\.config\opencode\venice-web` on Windows).
+- **Privacy.** The proxy talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models), sends what the website would send, and stores nothing but your login and settings (see [What gets installed and changed](#what-gets-installed-and-changed)).
 
 The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
