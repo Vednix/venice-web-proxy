@@ -29,7 +29,7 @@ Generation goes through the web app's Studio route, which takes the model and it
 | `cfg_scale` | prompt adherence, for the models that have it (`wai-illu`, SD35, Lustify) |
 | `style_preset` | a style name from the web app's style list, e.g. `Cinematic` |
 | `hide_watermark` | `true` by default |
-| `safe_mode` | Venice's mature filter, `true` by default (adult content is blurred); `false` turns it off |
+| `safe_mode` | Venice's mature filter, `true` by default (adult content is blurred); `false` turns it off. Generation only: edits have no such setting |
 | `output_format` | `png` (default) or `webp` |
 | `embed_exif` | `false` by default |
 
@@ -53,7 +53,7 @@ What each model takes, measured one setting at a time against the same seed (202
 | `lustify-sdxl` | yes | yes | yes | yes | yes | yes | yes | yes | 1500 | |
 | `lustify-v8` | yes | yes | yes | yes | yes | yes | yes | yes | 1500 | output 1.5x the size asked for |
 
-**NSFW** is what Venice's catalogue says (`apiUncensored`, and for generation `trainedOnAdultContent`, read 2026-11-26). For edits, `qwen-edit-uncensored` is uncensored and `firered-image-edit` is not. On the Studio route adult pictures come back blurred unless the request sends `safe_mode: false`; the other models are not trained for adult content and are the better pick for everything else.
+**NSFW** is what Venice's catalogue says (`apiUncensored`, and for generation `trainedOnAdultContent`, read 2026-11-26). For edits, `qwen-edit-uncensored` is uncensored and `firered-image-edit` is not. On the Studio route adult pictures come back blurred unless the request sends `safe_mode: false`. The flag describes what a model was trained for and whether Venice runs it uncensored; it is not a content filter: `nsfw: false` does not mean a model never draws nudity, and the `nsfw: true` models handle ordinary prompts too.
 
 The same seed gives the same picture (byte for byte on most models; `wai-illu` and `lustify-sdxl` vary slightly from run to run). `VENICE_WEB_IMAGE_ROUTE=agent` switches back to Venice's agent route (only `z-image-turbo`, `chroma`, `wai-illu`, and none of the settings above).
 
@@ -62,4 +62,6 @@ The same seed gives the same picture (byte for byte on most models; `wai-illu` a
 - `n` up to 4 runs that many generations in parallel.
 - Edits take PNG, JPEG, WebP or GIF as a file or a base64 data URL; image URLs are not downloaded. `mask` is not supported: describe the change in the prompt. Edits still go through the agent route, so the settings above do not apply to them.
 - `response_format: "url"` returns a `data:` URL, because the proxy stores nothing.
+- **A 200 is not always a usable picture.** Venice marks each picture with `is_blurred`, `is_content_violation` and `is_adult_model_content_violation` (Studio: `x-venice-*` response headers; agent route: fields in the stream). The proxy does not pass them on: it writes them to its log (`Venice flagged an image`) and returns the picture as it came, which can be blurred or plain black when Venice's filter, or a failed generation, replaced it. A black picture is a refusal or a failure, not a bug in the client.
+- Edits redraw the picture: `firered-image-edit` and `qwen-edit-uncensored` were seen to repaint the whole image for a small change ("add a bow"), even with the same seed. Do not count on a minimal edit.
 - OpenAI model names (`dall-e-3`, `gpt-image-1`) get the default model.
