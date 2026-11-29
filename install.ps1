@@ -937,7 +937,18 @@ function Show-Menu {
       if ($autostart) { Disable-Autostart; Ok 'it no longer starts when you sign in to Windows (it keeps running until you stop it or sign out)' }
       else { Register-Autostart; Ok 'it starts automatically when you sign in to Windows' }
     }
-    '8' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '8' {
+      Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null
+      # a report to ask for help, with the private data taken out
+      if ((Test-Path (Join-Path $InstallDir 'src\lib\report.mjs')) -and (AskYesNo 'Make a report to ask for help in a GitHub issue?' $false)) {
+        Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs'), '--report-only') | Out-Null
+        $report = Join-Path $ConfigDir 'issue-report.md'
+        if (Test-Path $report) {
+          try { Get-Content $report -Raw -Encoding UTF8 | Set-Clipboard; Ok 'the report is copied: paste it into the issue with Ctrl+V' } catch { Dim "the report is in $report" }
+          Start-Process 'https://github.com/Vednix/venice-web-proxy/issues/new/choose'
+        }
+      }
+    }
     '9' { Show-Log }
     '10' { Install-All $false $false; $script:UpdateState = $null }
     '11' {

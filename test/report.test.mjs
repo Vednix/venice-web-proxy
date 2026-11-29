@@ -1,0 +1,64 @@
+/**
+ * The diagnosis report for GitHub issues: nothing private may get through.
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { buildReport, hostKind, redact } from '../src/lib/report.mjs'
+
+test('redact takes out e-mails, IPs, keys, tokens, cookies, the home folder and the user name', () => {
+  const key = `vw-${randomUUID().replace(/-/g, '')}`
+  const jwt = `eyJ${'a'.repeat(20)}.${'b'.repeat(30)}.${'c'.repeat(25)}`
+  const text = [
+    'signed in as someone.name+tag@example.com',
+    'listening on 192.0.2.44:3456 and 127.0.0.1:3456 and 0.0.0.0:3456',
+    `authorization: Bearer ${key}`,
+    `api key ${key}`,
+    `token ${jwt}`,
+    'cookie: __client=abc.def-ghi; cf_clearance=xyz123',
+    'session file: /home/alice/.config/venice-web-proxy/session.json',
+    'C:\\Users\\Alice\\AppData\\Local\\venice-web-proxy',
+    'peer 2001:db8:0:0:1:2:3:4',
+    'user alice started it',
+  ].join('\n')
+  const out = redact(text, { home: '/home/alice', user: 'alice' })
+  for (const secret of ['someone.name', 'example.com', '192.0.2.44', key, jwt, 'abc.def-ghi', 'xyz123', '/home/alice', '2001:db8', ' alice ']) assert.ok(!out.includes(secret), `${secret} leaked:\n${out}`)
+  assert.match(out, /127\.0\.0\.1:3456 and 0\.0\.0\.0:3456/)
+  assert.match(out, /~\/\.config\/venice-web-proxy\/session\.json/)
+  assert.match(redact('C:\\Users\\Alice\\AppData', { home: 'C:\\Users\\Alice', user: 'Alice' }), /^~\\AppData$/)
+  assert.match(out, /Bearer <key>/)
+  assert.match(out, /__client=<secret>/)
+  assert.doesNotMatch(redact('2026-11-29T06:25:07.902Z ok'), /<ip>/)
+})
+
+test('buildReport: versions, settings without private values, checks, notes, log', () => {
+  const key = `vw-${randomUUID()}`
+  const report = buildReport(
+    {
+      version: '0.1.4',
+      commit: 'a'.repeat(40),
+      branch: 'main',
+      os: 'Linux 6.1 (linux x64)',
+      node: '22.23.5',
+      curl: 'curl 7.88.1 OpenSSL/3.0.13',
+      tlsArgs: ['--tlsv1.3'],
+      transport: 'auto',
+      host: '0.0.0.0',
+      env: { VENICE_WEB_PORT: '3456', VENICE_WEB_API_KEY: key, VENICE_WEB_SYSTEM_PROMPT_QWEN3_6_27B: 'secret prompt', VENICE_WEB_CHAT_ROUTE: 'classic', HOME: '/home/bob' },
+      checks: [{ ok: true, label: 'proxy is running', detail: 'signed in as bob@example.org' }, { ok: false, label: 'Cloudflare', detail: 'HTTP 403' }],
+      notes: ['OpenCode is not set up (/home/bob/.config/opencode/opencode.json)'],
+      log: [`2026-11-29T06:00:00Z -> chat from 203.0.113.9 key ${key}`],
+    },
+    { home: '/home/bob', user: 'bob' },
+  )
+  assert.match(report, /Venice Web Proxy 0\.1\.4 \(aaaaaaa, branch main\)/)
+  assert.match(report, /address: all network interfaces/)
+  assert.match(report, /VENICE_WEB_PORT=3456/)
+  assert.match(report, /VENICE_WEB_API_KEY: set/)
+  assert.match(report, /VENICE_WEB_SYSTEM_PROMPT_QWEN3_6_27B: set/)
+  assert.match(report, /- \[x\] Cloudflare - HTTP 403/)
+  assert.match(report, /- \[i\] OpenCode is not set up \(~\/\.config/)
+  for (const secret of [key, 'secret prompt', 'bob@example.org', '203.0.113.9', '/home/bob', 'HOME']) assert.ok(!report.includes(secret), `${secret} leaked`)
+  assert.equal(hostKind('127.0.0.1'), 'this computer only (loopback)')
+  assert.equal(hostKind('192.168.1.5'), 'one network address')
+})

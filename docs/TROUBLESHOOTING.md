@@ -16,6 +16,8 @@ tail -40 ~/.config/venice-web-proxy/proxy.log
 2026-01-01T00:00:02.000Z   <- tools: read({"path":"a.txt"})
 ```
 
+**Still stuck?** Open an [issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose) with the diagnosis report: in the menu, *Diagnose a problem*, then answer **y** to "Make a report" (or `node src/doctor.mjs --report-only`). It lists the versions, system, curl, settings (private values only as "set"), every check and the last 40 log lines, with e-mail, IP addresses, keys, cookies, home folder and user name replaced, and is saved as `issue-report.md` in the settings folder. The log part can show the first words of your prompts, so read it before posting.
+
 ---
 
 ## The model answers but never calls tools

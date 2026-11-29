@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A report to ask for help.** After *Diagnose a problem* the menus offer
+  a report for a GitHub issue (`doctor --report` / `--report-only`):
+  version and commit, system, curl and its flags, settings (private values
+  only as "set"), every check and the last 40 log lines, with e-mail, IP
+  addresses, keys, tokens, cookies, home folder and user name replaced
+  (`src/lib/report.mjs`). Windows copies it to the clipboard and opens the
+  new-issue page; an issue form asks for it.
+
 - **A Codex skill for pictures (`skills/venice`).** Ask Codex to "use
   Venice": its Python script (standard library only) generates or edits
   through the proxy, saves every picture (`--n 1-4`) in

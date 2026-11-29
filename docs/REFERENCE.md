@@ -48,6 +48,7 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/sync.mjs --base-url <url>` | point OpenCode at a proxy on another machine (kept by later syncs) |
 | `node src/sync.mjs --api-key <key>` | the proxy's API key for OpenCode (kept by later syncs) |
 | `node src/doctor.mjs` | diagnose node/session/proxy/config |
+| `node src/doctor.mjs --report` / `--report-only` | also (or only) print a report for a GitHub issue, private data replaced (`src/lib/report.mjs`); saved as `issue-report.md` in the settings folder |
 | `npm test` | unit tests for the parser and translator |
 | `node test/smoke.mjs` | end-to-end smoke test against a running proxy |
 

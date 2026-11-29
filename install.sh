@@ -919,7 +919,12 @@ show_logs() {
 }
 
 run_doctor() {
-  if [ -f "$INSTALL_DIR/src/doctor.mjs" ]; then node "$INSTALL_DIR/src/doctor.mjs" || true; fi
+  [ -f "$INSTALL_DIR/src/doctor.mjs" ] || return 0
+  node "$INSTALL_DIR/src/doctor.mjs" || true
+  # a report to ask for help, with the private data taken out
+  if [ "$TTY" = 1 ] && [ -f "$INSTALL_DIR/src/lib/report.mjs" ] && yesno "Make a report to ask for help in a GitHub issue? [y/N] " n; then
+    node "$INSTALL_DIR/src/doctor.mjs" --report-only || true
+  fi
 }
 
 [ "$ACTION" = connect ] || migrate_old_names

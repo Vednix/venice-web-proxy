@@ -4,6 +4,8 @@
  *
  *   node src/doctor.mjs          # checks, each failure with what to do
  *   node src/doctor.mjs --fix    # also (re)generate the OpenCode provider entry
+ *   node src/doctor.mjs --report # also write a report for a GitHub issue (private data taken out)
+ *   node src/doctor.mjs --report-only # the same checks, printing only the report (the menus use it)
  *
  * The Cloudflare check is src/preflight.mjs, which works before signing in.
  * Whether the login still works is asked inside the running proxy
@@ -11,16 +13,19 @@
  * that process; only without a running proxy does doctor ask Clerk itself.
  */
 import './lib/load-env.mjs'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { apiKey, chatRoute, host, isLoopback, opencodeConfig, port, providerID, sessionFile, transport } from './lib/config.mjs'
+import { apiKey, chatRoute, configDir, host, isLoopback, opencodeConfig, port, providerID, sessionFile, transport } from './lib/config.mjs'
 import { curlTlsArgs, findCurl } from './lib/curl.mjs'
 import { MODELS, configDrift, describeDrift, routeFor } from './lib/models.mjs'
 import { warn } from './lib/log.mjs'
 import { accountProblem, probeAccount } from './lib/venice.mjs'
 import { visibleTextModels } from './lib/model-filter.mjs'
 import { probe } from './preflight.mjs'
+import { buildReport } from './lib/report.mjs'
 
 const args = process.argv.slice(2)
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -59,7 +64,12 @@ const isLocalBase = (url) => {
 // the same markers and colours them itself.
 const tty = process.stdout.isTTY && !process.env.NO_COLOR
 const paint = (code, text) => (tty ? `\x1b[${code}m${text}\x1b[0m` : text)
-const say = (text = '') => process.stdout.write(`${text}\n`)
+const reportOnly = args.includes('--report-only')
+const print = (text = '') => process.stdout.write(`${text}\n`)
+// with --report-only the checks run silently and only the report is printed
+const say = (text = '') => {
+  if (!reportOnly) print(text)
+}
 
 const results = []
 const check = (ok, label, detail = '', fix = '') => {
@@ -67,7 +77,11 @@ const check = (ok, label, detail = '', fix = '') => {
   const mark = ok ? paint(32, '[ok]') : paint(31, '[x] ')
   say(`  ${mark} ${label}${detail ? paint(2, ` - ${detail}`) : ''}`)
 }
-const info = (text) => say(`  ${paint(2, `[i]  ${text}`)}`)
+const notes = []
+const info = (text) => {
+  notes.push(text)
+  say(`  ${paint(2, `[i]  ${text}`)}`)
+}
 
 async function proxyHealth(query = '') {
   const response = await fetch(`http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${port}/health${query}`, {
@@ -170,6 +184,8 @@ async function main() {
     for (const result of failed) if (result.fix) say(`  ${paint(33, '-')} ${result.label}: ${result.fix}`)
   }
 
+  if (args.includes('--report') || reportOnly) writeReport(curl)
+
   if (failed.length && args.includes('--fix')) {
     say()
     const { spawnSync } = await import('node:child_process')
@@ -178,6 +194,69 @@ async function main() {
   // not process.exit(): on Windows that can abort with a libuv assertion
   // (UV_HANDLE_CLOSING) while fetch's sockets are still closing
   process.exitCode = failed.length ? 1 : 0
+}
+
+/** `doctor --report`: the report for a GitHub issue, saved and printed. */
+function writeReport(curl) {
+  const read = (file) => {
+    try {
+      return readFileSync(file, 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  const [commit, branch] = read(path.join(root, '.version')).trim().split(/\s+/)
+  let curlLine = ''
+  if (curl) {
+    try {
+      curlLine = execFileSync(curl, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n')[0]
+    } catch {
+      curlLine = `${curl} (version unknown)`
+    }
+  }
+  const logFile = process.env.VENICE_WEB_LOG_FILE || path.join(configDir, 'proxy.log')
+  const log = read(logFile)
+    .replace(/\x1b\[[0-9;]*m/g, '')
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .slice(-40)
+  const user = (() => {
+    try {
+      return os.userInfo().username
+    } catch {
+      return ''
+    }
+  })()
+  const report = buildReport(
+    {
+      version: JSON.parse(read(path.join(root, 'package.json')) || '{}').version ?? '?',
+      commit: /^[0-9a-f]{40}$/.test(commit ?? '') ? commit : '',
+      branch,
+      os: `${os.type()} ${os.release()} (${process.platform} ${process.arch})`,
+      node: process.versions.node,
+      curl: curlLine,
+      tlsArgs: curl ? curlTlsArgs() : [],
+      transport,
+      host,
+      env: process.env,
+      checks: results,
+      notes,
+      log,
+    },
+    { home: os.homedir(), user },
+  )
+  const file = path.join(configDir, 'issue-report.md')
+  try {
+    writeFileSync(file, `${report}\n`, { mode: 0o600 })
+  } catch {
+    /* printing it is enough */
+  }
+  print()
+  print(`  ${paint(36, 'Report for a GitHub issue')} ${paint(2, `(also saved in ${file})`)}`)
+  print(`  ${paint(2, 'Read it (the log can show the first words of your prompts), then paste it into a new issue:')}`)
+  print(`  ${paint(2, 'https://github.com/Vednix/venice-web-proxy/issues/new/choose')}`)
+  print()
+  for (const line of report.split('\n')) print(`    ${line}`)
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)

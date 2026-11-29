@@ -225,6 +225,7 @@ The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 - **"refresh the cookies" / HTTP 401:** your login expired; menu → *Sign in again*.
 - **"Attention Required!" / HTTP 403:** Cloudflare blocks the connection; see [Is my connection blocked?](#is-my-connection-blocked).
 - **An app shows old models or limits:** update, then (OpenCode on another computer) run [its command](#opencode-on-another-computer) there again.
+- **None of this helps:** after *Diagnose a problem*, answer **y** to "Make a report" and paste it into a [new issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose). The report leaves out your e-mail, IP addresses, keys, cookies, home folder and user name; on Windows it is copied for you.
 
 More: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
