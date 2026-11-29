@@ -115,7 +115,7 @@ function AskSecret([string]$Prompt) {
 # Runs node and shows its lines dimmed, without their timestamps. Returns
 # only the exit code (node's stderr never becomes a PowerShell error).
 function Invoke-Node {
-  param([string[]]$Arguments, [string]$InputText = $null)
+  param([string[]]$Arguments, [string]$InputText = $null, [switch]$Quiet)
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
@@ -124,7 +124,7 @@ function Invoke-Node {
     foreach ($line in $lines) {
       $text = if ($line -is [Management.Automation.ErrorRecord]) { $line.Exception.Message } else { [string]$line }
       $text = ($text -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z\s+', '').TrimEnd()
-      if (-not $text) { continue }
+      if (-not $text -or $Quiet) { continue }
       # doctor's verdicts in colour, everything else dimmed
       if ($text -match '^FAIL\s') { Write-Host "    $text" -ForegroundColor Red }
       elseif ($text -match '^ok\s') { Write-Host "    $text" -ForegroundColor DarkGreen }
@@ -401,6 +401,13 @@ function SignIn-Paste {
   for ($attempt = 1; $attempt -le 3; $attempt++) {
     $cookie = AskSecret 'Paste the cookie (it stays hidden)'
     if (-not $cookie) { Dim 'nothing pasted'; continue }
+    # hidden input shows only stars: say how much arrived, a cookie is long
+    if ($cookie.Length -lt 40) {
+      Warn "only $($cookie.Length) characters arrived; a login cookie is much longer."
+      Dim 'Paste with Ctrl+V or a right-click, then press Enter.'
+      continue
+    }
+    Dim "received $($cookie.Length) characters"
     $agent = Ask 'Paste the user-agent (Enter: a recent Chrome on Windows)' ''
     $arguments = @((Join-Path $InstallDir 'src\login.mjs'), '--cookie', '-')
     if ($agent) { $arguments += @('--ua', $agent) }
@@ -472,7 +479,7 @@ function Show-Details {
 }
 
 function Show-Log {
-  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 } else { Dim "no log yet ($LogFile)" }
+  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 -Encoding UTF8 } else { Dim "no log yet ($LogFile)" }
 }
 
 # Stop-Process returns before Windows lets go of the files; retry a few times.
@@ -490,16 +497,21 @@ function Remove-Proxy([bool]$RemoveData) {
   Start-Sleep -Seconds 1
   foreach ($link in @($Shortcut, $StartupLink)) { if (Test-Path $link) { Remove-Item $link -Force } }
   if ((Test-Path $OpenCodeConfig) -and (Test-Path (Join-Path $InstallDir 'src\sync.mjs')) -and $script:NodeExe) {
-    Invoke-Node -Arguments @((Join-Path $InstallDir 'src\sync.mjs'), '--remove', '--config', $OpenCodeConfig) | Out-Null
+    Invoke-Node -Quiet -Arguments @((Join-Path $InstallDir 'src\sync.mjs'), '--remove', '--config', $OpenCodeConfig) | Out-Null
+    Ok 'removed the "venice-web" models from OpenCode'
   }
-  Remove-Folder $InstallDir | Out-Null
+  Ok 'removed the Start menu entry and the start with Windows'
+  if (Remove-Folder $InstallDir) { Ok "removed the program ($InstallDir)" }
   if ($RemoveData) {
-    Remove-Folder $ConfigDir | Out-Null
-    Ok "removed $InstallDir and $ConfigDir (sign-in, settings, log)"
-  } else {
-    Ok "removed $InstallDir (sign-in and settings kept in $ConfigDir)"
+    if (Remove-Folder $ConfigDir) { Ok "deleted the sign-in, settings and log ($ConfigDir)" }
   }
   Remove-FirewallRules
+  Write-Host ''
+  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  Write-Host '   Venice Web Proxy is uninstalled.' -ForegroundColor Green
+  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  if (-not $RemoveData) { Dim "Your sign-in and settings stay in $ConfigDir: installing again reuses them." }
+  Dim 'Node.js stays installed (other programs may use it); remove it in Settings > Apps if you like.'
 }
 
 # ------------------------------------------------------------------ steps
@@ -598,6 +610,28 @@ function Install-All([bool]$AskQuestions, [bool]$ForceLogin) {
   Ok 'Start menu: "Venice Web Proxy" (update, sign in again, settings, log, uninstall)'
   Restart-Proxy
   Show-Details
+  Complete-Install
+}
+
+# The last thing people read: either "done" or the one step still missing.
+function Complete-Install {
+  if (-not (Get-Account) -and $Interactive) {
+    Write-Host ''
+    Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkYellow
+    Write-Host '   NEXT STEP: sign in to venice.ai' -ForegroundColor Yellow
+    Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkYellow
+    Say 'The proxy runs, but cannot answer your apps until it is signed in.'
+    if (AskYesNo 'Sign in now?' $true) {
+      if (Invoke-SignIn) { Restart-Proxy }
+    }
+  }
+  Write-Host ''
+  if (Get-Account) {
+    Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host 'All done. ' -ForegroundColor Green -NoNewline
+  } else {
+    Write-Host '  [!]  ' -ForegroundColor Yellow -NoNewline; Write-Host 'Installed, not signed in yet. ' -ForegroundColor Yellow -NoNewline
+  }
+  Write-Host 'Later: Start menu > "Venice Web Proxy" (sign in, settings, update, uninstall).'
 }
 
 function Show-Menu {

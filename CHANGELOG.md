@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Windows installer, third round.** The install ends with "All done" or a
+  highlighted NEXT STEP (sign in now?) instead of just stopping; uninstall
+  lists what it removed and ends with "Venice Web Proxy is uninstalled". A
+  pasted cookie says how many characters arrived (hidden input shows only
+  stars) and refuses a fragment; a cookie line from a venice.ai request
+  (which has `__client_uat` but never `__client`) gets its own hint. The log
+  is read as UTF-8.
+
 - **Diagnose a problem.** `doctor` now asks Venice whether the login still
   works (through the running proxy, `GET /health?check=venice`, or directly
   when none runs), and ends with what to do for each failed check in plain
