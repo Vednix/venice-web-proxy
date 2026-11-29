@@ -7,9 +7,9 @@ import assert from 'node:assert/strict'
 import { accountAdvice, menuHint } from '../src/doctor.mjs'
 import { SignInError, accountProblem } from '../src/lib/venice.mjs'
 
-test('menuHint: the Start menu on Windows, the installer elsewhere', () => {
+test('menuHint: the Start menu on Windows, the menu command elsewhere', () => {
   assert.match(menuHint('Sign in again', 'win32'), /Start menu and pick "Sign in again"/)
-  assert.match(menuHint('Sign in again', 'linux', '/opt/venice'), /sh \/opt\/venice\/install\.sh {2}and pick "Sign in again"/)
+  assert.match(menuHint('Sign in again', 'linux', '/opt/venice'), /venice-web-proxy {2}\(or {2}sh \/opt\/venice\/install\.sh\) {2}and pick "Sign in again"/)
 })
 
 test('accountAdvice: signed out, never signed in, blocked, unreachable', () => {

@@ -30,10 +30,10 @@ import { buildReport } from './lib/report.mjs'
 const args = process.argv.slice(2)
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 
-/** Where the user fixes things: the Start menu on Windows, the installer menu elsewhere. */
+/** Where the user fixes things: the Start menu on Windows, the `venice-web-proxy` menu command elsewhere. */
 export function menuHint(action, platform = process.platform, installDir = root) {
   if (platform === 'win32') return `open "Venice Web Proxy" in the Start menu and pick "${action}"`
-  return `run  sh ${path.join(installDir, 'install.sh')}  and pick "${action}"`
+  return `run  venice-web-proxy  (or  sh ${path.join(installDir, 'install.sh')})  and pick "${action}"`
 }
 
 /** The advice for each way the Venice login can fail. */
@@ -162,7 +162,7 @@ async function main() {
     !!apiKey || isLoopback(host),
     'API key for a proxy other machines can reach',
     apiKey ? 'set' : isLoopback(host) ? 'not needed on loopback' : `listening on ${host} without an API key: anyone on the network can use your account`,
-    menuHint(process.platform === 'win32' ? 'Change who can use it' : 'Change who can reach it (address, port, API key)'),
+    menuHint('Change who can use it'),
   )
 
   const configPath = opencodeConfig

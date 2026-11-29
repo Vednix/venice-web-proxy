@@ -40,7 +40,7 @@ launchctl kickstart -k gui/$(id -u)/venice-web-proxy   # macOS: restart the serv
 systemctl --user restart venice-web-proxy               # Linux
 ```
 
-If the message says `(fetch)`, the request went through Node's own HTTP client, which Cloudflare blocks on the inference route. Install `curl` (or point `VENICE_WEB_CURL` at one) and leave `VENICE_WEB_TRANSPORT` unset. If it says `(curl)` and fresh cookies do not help, read `docs/PROTOCOL.md` §1: Venice may have changed what its Cloudflare rule looks at. On Linux the proxy already asks an OpenSSL curl for TLS 1.3 with three key-exchange groups (`--tlsv1.3 --curves X25519:P-256:P-384`), which is what gets it past the rule today (TLS 1.3 alone stopped passing on 2026-11-29); if that stops working, try other flags with `VENICE_WEB_CURL_TLS_ARGS="..."` and restart the proxy. `docs/PROTOCOL.md` §1 has a one-line test that tries several flag sets without signing in.
+If the message says `(fetch)`, the request went through Node's own HTTP client, which Cloudflare blocks on the inference route. Install `curl` (or point `VENICE_WEB_CURL` at one) and leave `VENICE_WEB_TRANSPORT` unset. If it says `(curl)` and fresh cookies do not help, read `docs/PROTOCOL.md` §1: Venice may have changed what its Cloudflare rule looks at. On Linux the proxy already asks an OpenSSL curl for TLS 1.3 with three key-exchange groups (`--tlsv1.3 --curves X25519:P-256:P-384`), which is what gets it past the rule today (TLS 1.3 alone stopped passing on 2026-11-29); if that stops working, find flags that pass with the test under [403 "Attention Required!"](#403-attention-required--the-installer-says-blocked), put them in `VENICE_WEB_CURL_TLS_ARGS="..."` and restart the proxy.
 
 `curl exited with code 26` ("error encountered when reading a file") on Linux means an old copy of the proxy that passed headers over `/dev/fd/3`; update it.
 
@@ -58,7 +58,20 @@ Cloudflare does not let this machine use the web app's inference route, whatever
 node src/preflight.mjs       # ok / BLOCKED / unknown; the doctor runs the same check
 ```
 
-`BLOCKED` from a server means that IP cannot run the proxy: run it on a home connection instead, or route the server's outgoing traffic through one. `unknown` with a curl error is a network or DNS problem on this machine, not Cloudflare. The README's "Is my machine blocked?" has the same check as a plain curl command.
+`BLOCKED` from a server means that IP cannot run the proxy: run it on a home connection instead, or route the server's outgoing traffic through one. `unknown` with a curl error is a network or DNS problem on this machine, not Cloudflare. The README's "Is my connection blocked?" has the same check as a plain curl command.
+
+**Blocked on Linux, but Windows or macOS on the same connection works?** Then Cloudflare rejects the Linux curl's TLS handshake, not the IP (it happened on 2026-11-29, when `--tlsv1.3` alone stopped passing). Try flag sets without signing in; `400`/`401`/`403` with `application/json` passes, `403 text/html` is blocked:
+
+```sh
+t() { printf '%-48s ' "$*"; curl -sS --http1.1 --max-time 20 -o /dev/null -w '%{http_code} %{content_type}\n' -X POST -H 'content-type: application/json' -H 'Expect:' -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36' "$@" --data '{}' https://outerface.venice.ai/api/inference/chat 2>&1; }
+t --tlsv1.3 --curves X25519:P-256:P-384    # the default today
+t --tlsv1.3
+t
+t --tls-max 1.2
+t --tlsv1.3 --curves X25519:P-256
+```
+
+Put the flags that pass into `VENICE_WEB_CURL_TLS_ARGS` in the settings file, restart the proxy, and open an issue so the default can change.
 
 ## `no usable session yet` right after install
 
@@ -266,9 +279,15 @@ The error body names the offending field/path; compare it with `docs/PROTOCOL.md
 
 ## `temperature`/`top_p`/`max_tokens` are ignored
 
-By design - the web endpoint does not support them. Map what matters through model choice and `reasoning_effort` variants instead.
+Only on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash`): Venice's agent ignores them. The classic-route models honour them, including `deepseek-v4-1-flash-classic` and `z-ai-glm-5-3-flash-classic`, the same models on the classic route ([MODELS.md](MODELS.md)).
+
+## A picture comes back as `400 content_policy_violation`
+
+Venice did not draw it: its filter refused the prompt, or the generation failed. Venice answers both with HTTP 200 and a black picture; the proxy turns that into this error so apps and agents see it at once ([IMAGES.md](IMAGES.md)). Try again once (a passing failure), or change the prompt. `VENICE_WEB_IMAGE_KEEP_REFUSED=1` returns the black picture instead.
 
 ## Uninstall
+
+Menu → *Uninstall* (Windows: Start menu → Venice Web Proxy; macOS/Linux: `venice-web-proxy`), or:
 
 ```sh
 ./install.sh --uninstall          # keeps your session file
@@ -277,4 +296,4 @@ By design - the web endpoint does not support them. Map what matters through mod
 
 ## Reporting a bug
 
-Include: platform, node version, `doctor` output, the log lines around the failing request, and (with secrets redacted) `VENICE_WEB_DUMP=/tmp/req.json` output. Do not paste `session.json` publicly - it contains a live cookie.
+Open an [issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose) with the diagnosis report (menu → *Diagnose a problem* → "Make a report", or `node src/doctor.mjs --report-only`): it holds the platform, versions, settings, checks and the end of the log with private data replaced. For a request that fails, a `VENICE_WEB_DUMP=/tmp/req.json` dump helps too, after you remove anything private from it. Never paste `session.json` or your cookie: they are your login.

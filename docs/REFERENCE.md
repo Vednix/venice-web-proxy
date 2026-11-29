@@ -29,8 +29,9 @@ Full details, including the exact request/response shapes and the tool-emulation
 | Command | What it does |
 | --- | --- |
 | `./install.sh` | macOS/Linux: install, or the menu when it is installed (`--help` for the options) |
+| `venice-web-proxy` | macOS/Linux: the menu of an installed copy (the installer adds this command) |
 | `install.ps1` | Windows: install, or the menu when it is installed (Start menu: Venice Web Proxy) |
-| `./install.sh --connect URL` / `install.ps1 -ConnectTo URL` | OpenCode on this computer, proxy on another: writes only the OpenCode provider for that proxy (asks for its API key, checks that it answers) |
+| `./install.sh --connect URL` / `install.ps1 -ConnectTo URL` | OpenCode on this computer, proxy on another: writes the OpenCode provider and the image tools for that proxy (asks for its API key, checks that it answers) and keeps a copy of the image tools in `venice-web-proxy-images` |
 | `node src/proxy.mjs` | run the proxy in the foreground |
 | `node src/preflight.mjs` | does Cloudflare let this machine reach Venice? (exit 0 ok, 1 blocked, 2 unknown) |
 | `node src/login.mjs` | (re)read the browser cookie and store the session (macOS, Linux) |
@@ -49,12 +50,13 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/sync.mjs --api-key <key>` | the proxy's API key for OpenCode (kept by later syncs) |
 | `node src/doctor.mjs` | diagnose node/session/proxy/config |
 | `node src/doctor.mjs --report` / `--report-only` | also (or only) print a report for a GitHub issue, private data replaced (`src/lib/report.mjs`); saved as `issue-report.md` in the settings folder |
-| `npm test` | unit tests for the parser and translator |
+| `node scripts/check-system-prompt.mjs` | which models follow a custom system prompt, through a running proxy (`--only id,id`, `--runs N`) |
+| `npm test` | unit tests (no network) |
 | `node test/smoke.mjs` | end-to-end smoke test against a running proxy |
 
 ## Configuration
 
-All settings are optional. They come from the environment or from the **settings file** `~/.config/venice-web-proxy/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (`./install.sh` → menu, or `systemctl --user restart venice-web-proxy`).
+All settings are optional. They come from the environment or from the **settings file** `~/.config/venice-web-proxy/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (menu → *Start, restart or stop the proxy*, or `systemctl --user restart venice-web-proxy`).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -78,6 +80,7 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_MODELS` | `all` | text models listed in `/v1/models` and written by the sync: `all`, `long` (the ones that read 100k+ tokens), `none`, or ids separated by commas (`long` may be one of them); hidden models still answer when asked for by name |
 | `VENICE_WEB_IMAGE_MODELS` | `all` | image models (generation and editing) listed in `/v1/images/models`: `all`, `none`, or ids |
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
+| `VENICE_WEB_IMAGE_ROUTE` | `studio` | image generation route: `studio` (model settings, the default) or `agent` (Venice's agent; edits always use it) |
 | `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
 | `VENICE_WEB_IMAGE_KEEP_REFUSED` | off | `1` returns black or content-violation pictures as Venice sent them, instead of leaving them out (and answering 400 `content_policy_violation` when none is left) |
 | `VENICE_WEB_MCP` | on | `off` keeps the sync from adding the image tools to OpenCode |
@@ -87,7 +90,17 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_JUDGE_TIMEOUT` | `45000` | judge timeout (ms); a late judge keeps the reply |
 | `VENICE_WEB_MIDDLEFACE` | `0.1.1128` | `x-venice-middleface-version` header |
 | `VENICE_WEB_CLERK_VERSION` | pinned | Clerk frontend API version query |
+| `VENICE_WEB_PROVIDER_ID` | `venice-web` | the provider id the sync writes into OpenCode |
 | `OPENCODE_CONFIG` | `~/.config/opencode/opencode.json` | config file `sync.mjs` patches |
+
+The installers also read these, for testing or unusual setups:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VENICE_WEB_BRANCH` | the branch the installed copy came from, else `main` | install or update from another branch (an install keeps following it until updated with `VENICE_WEB_BRANCH=main`) |
+| `VENICE_WEB_REPO` / `VENICE_WEB_REPO_ZIP` | this repository | clone (macOS/Linux) or zip (Windows) to install from; the Windows installer warns while the zip variable is set |
+| `VENICE_WEB_INSTALL_DIR` | `~/.local/share/venice-web-proxy` (Windows `%LOCALAPPDATA%\venice-web-proxy`) | where the program goes |
+| `VENICE_WEB_TOOLS_DIR` | `~/.local/share/venice-web-proxy-images` (Windows `%LOCALAPPDATA%\venice-web-proxy-images`) | where `--connect` keeps the image tools |
 
 ## Security and privacy
 

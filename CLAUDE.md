@@ -30,6 +30,8 @@ src/lib/imagegen.mjs          image generation/editing: agent instructions, imag
 src/lib/blank-image.mjs        all-black PNG detection for refused image generations (pure)
 src/lib/mcp.mjs               MCP JSON-RPC handling and the image tool list (pure)
 src/lib/report.mjs            diagnosis report for GitHub issues, private data replaced (pure)
+src/lib/load-env.mjs          side-effect import for entry points: loads the settings file first
+src/lib/log.mjs               timestamped log lines (stdout + VENICE_WEB_LOG_FILE)
 src/lib/studio.mjs            image generation on the Studio route: options, request body, response headers (pure)
 src/lib/image-catalog.mjs     GET /v1/images/models: models + controls per route, from the validation constants (pure)
 src/lib/emulate.mjs           tool-call emulation: prompt, envelope parser, SSE reader, translation, retry heuristics
@@ -49,6 +51,10 @@ test/blank-image.test.mjs      black picture detection on generated PNGs
 test/mcp.test.mjs              MCP handling and the image MCP server against a fake proxy
 test/skill-venice.test.mjs     the Codex skill's script against a fake proxy (skipped without python)
 test/report.test.mjs           nothing private gets into the issue report
+test/doctor.test.mjs           doctor advice and menu hints
+test/installers.test.mjs       static checks of install.sh / install.ps1
+test/sanitize.test.mjs         NUL scrubbing and control character repair
+test/system-prompt.test.mjs    VENICE_WEB_SYSTEM_PROMPT and the per-model flag
 test/studio.test.mjs          Studio image route: option parsing, request body, headers
 test/image-catalog.test.mjs   /v1/images/models: catalogue vs validation, Studio and agent modes, /v1/models contract
 test/images.test.mjs          image input: data URLs, which images are sent, placement, multipart encoding

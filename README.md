@@ -154,7 +154,7 @@ Most other models read only about 40k tokens (a long conversation gets cut from 
 
 Too many models in your app's list? Menu → *Choose which models your apps see*: all of them (the default), only the ones that read long prompts, or a few you pick, for text and image models separately.
 
-Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IMAGES.md).
+Pictures can be generated and edited too: through the OpenAI image routes (Open WebUI: Admin Panel → Settings → Images, engine OpenAI, the same base URL and key), with the image tools OpenCode gets, or with the Codex skill in [`skills/venice`](skills/venice). Models and settings: [docs/IMAGES.md](docs/IMAGES.md).
 
 ---
 
@@ -163,7 +163,7 @@ Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IM
 - **Windows:** Start menu → **Venice Web Proxy** → *Update* or *Uninstall*.
 - **macOS / Linux:** type `venice-web-proxy` (or run the install command again) and pick *Update* or *Uninstall*. Without questions: `--yes`, `--uninstall`, `--status`, `--logs`; `--help` lists everything.
 
-Updating keeps your sign-in and settings. If OpenCode runs on another computer, run [its command](#opencode-on-another-computer) there again after an update so it learns about new models and limits.
+When a new version is out, the menu says so with a `[!]` next to *Update*. Updating keeps your sign-in and settings. If OpenCode runs on another computer, run [its command](#opencode-on-another-computer) there again after an update so it learns about new models and limits.
 
 ## What gets installed and changed
 
@@ -192,7 +192,7 @@ The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linu
 
 - The installer downloads this repository from GitHub (Windows: the zip; macOS/Linux: `git clone`), and Node.js through `winget` when needed. Nothing else is downloaded, and there are no other dependencies.
 - When the menu opens, it asks GitHub (`api.github.com`) for the newest version, to tell you when an update is out; nothing is downloaded until you pick *Update*.
-- The proxy itself talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models).
+- The proxy itself talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models). The image tools and the Codex skill talk only to your proxy.
 - Signing in reads only the venice.ai cookie: from a browser window the installer opens with a temporary profile (deleted afterwards), from your browser's cookie store on macOS/Linux (the browser's key is asked from the system keychain), or from what you paste.
 
 ## Is my connection blocked?
@@ -234,7 +234,8 @@ More: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 | | |
 | --- | --- |
 | [docs/MODELS.md](docs/MODELS.md) | every model, measured context and output limits, the two Venice chat routes |
-| [docs/IMAGES.md](docs/IMAGES.md) | image generation and editing, per-model options |
+| [docs/IMAGES.md](docs/IMAGES.md) | image generation and editing, per-model options, the OpenCode image tools and the Codex skill |
+| [skills/venice](skills/venice) | a Codex skill: "use Venice" for pictures through the proxy |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | how it works, commands, all settings, security, limitations |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | problems and fixes |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | the website's protocol and every measurement behind the choices here |

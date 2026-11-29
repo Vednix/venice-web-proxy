@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Docs brought up to date.** README: the `[!]` update sign, pictures in
+  Open WebUI / OpenCode / Codex, the skill in the docs table. REFERENCE:
+  `venice-web-proxy`, the check script, `VENICE_WEB_IMAGE_ROUTE`,
+  `VENICE_WEB_PROVIDER_ID` and the installer variables (`VENICE_WEB_BRANCH`
+  and co.). TROUBLESHOOTING: a flag test for a Linux-only Cloudflare block,
+  `content_policy_violation`, sampling settings work on the classic route,
+  bug reports through the diagnosis report. The doctor points to the
+  `venice-web-proxy` command and the current menu wording.
+
 - **A report to ask for help.** After *Diagnose a problem* the menus offer
   a report for a GitHub issue (`doctor --report` / `--report-only`):
   version and commit, system, curl and its flags, settings (private values

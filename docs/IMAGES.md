@@ -12,6 +12,8 @@ curl -s 127.0.0.1:3456/v1/images/generations -H 'content-type: application/json'
 curl -s 127.0.0.1:3456/v1/images/edits -F image=@photo.png -F 'prompt=make the sky stormy'
 ```
 
+**In Open WebUI**: Admin Panel → Settings → Images, image generation on, engine *OpenAI*, the proxy's base URL (`http://<proxy>:3456/v1`) and key, and a model such as `z-image-turbo`. Pictures then appear in the chat. Any app that speaks OpenAI's image API is set up the same way.
+
 **In OpenCode and Codex** the pictures come through MCP tools: `generate_image`, `edit_image` and `list_image_models` (`src/mcp-images.mjs`, no dependencies). The agent asks for a picture and gets back the path of the saved file (in `generated-images/` of the folder the app runs in, or `output_dir`). A refused or black picture comes back as an error the agent can read ("Venice refused or failed this picture").
 
 - OpenCode: the OpenCode sync (installer, *Show how to connect your apps*, `--connect`, or `node src/sync.mjs`) adds the local MCP server `venice-images`, pointed at the same proxy and key as the `venice-web` provider. Restart OpenCode; `opencode mcp list` shows it. `node src/sync.mjs --no-images` (or `VENICE_WEB_MCP=off`) leaves it out; `"enabled": false` in its `opencode.json` entry turns it off and later syncs keep that.
