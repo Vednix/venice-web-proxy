@@ -11,6 +11,9 @@
   and to clear the log (`src/log-settings.mjs`), and warns when older lines
   still hold conversation text. The proxy says at start-up which mode it
   is in, and warns while `VENICE_WEB_DEBUG` writes full replies.
+  `VENICE_WEB_LOG=off` (same menu: *Turn the log off completely*) makes
+  the proxy write no log at all; turning it off offers to delete the
+  current log.
 
 - **A picture Venice refuses no longer stops the session.** When Venice
   fails a request with `activity 'agent-node' failed: Upstream error (422)`

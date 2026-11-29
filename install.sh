@@ -909,8 +909,9 @@ uninstall() {
 show_logs() {
   section "The end of the log"
   note "$LOG_FILE"
+  case "$(env_get VENICE_WEB_LOG)" in 0|off|OFF|Off|false|no) note "the log is turned off: the proxy writes nothing" ;; esac
   say ""
-  if [ -f "$LOG_FILE" ]; then
+  if [ -s "$LOG_FILE" ]; then
     # the time dimmed (date dropped), problems in colour
     tail -n 40 "$LOG_FILE" | sed -E \
       -e "/[Ee]rror|[Ff]ailed|refused|blocked/s/^([0-9TZ:.-]+Z )?(.*)\$/\1$C_RED\2$C_OFF/" \
@@ -1088,7 +1089,7 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     if autostart_on; then say "    7) Stop starting it at boot"; else say "    7) Start it automatically at boot"; fi
     section "Problems"
     say "    8) Diagnose a problem ${C_DIM}(signed out, blocked connection, not running...)${C_OFF}"
-    say "    9) Show the end of the log ${C_DIM}(and clear it, or choose what it keeps)${C_OFF}"
+    say "    9) Show the end of the log ${C_DIM}(clear it, choose what it keeps, or turn it off)${C_OFF}"
     section "Maintenance"
     if [ "$UPDATE_STATE" = available ]; then
       say "   10) Update to the latest version  $(update_mark) ${C_YELLOW}a new version is available${C_OFF}"

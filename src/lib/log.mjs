@@ -25,17 +25,27 @@ function toFile(parts) {
   }
 }
 
+let enabled = true
+
+/** Turns every log line on or off (the proxy follows VENICE_WEB_LOG). */
+export function setLogging(on) {
+  enabled = !!on
+}
+
 export function log(...parts) {
+  if (!enabled) return
   console.log(stamp(), ...parts)
   toFile([stamp(), ...parts])
 }
 
 export function warn(...parts) {
+  if (!enabled) return
   console.warn(stamp(), ...parts)
   toFile([stamp(), ...parts])
 }
 
 export function fail(...parts) {
+  if (!enabled) return
   console.error(stamp(), ...parts)
   toFile([stamp(), ...parts])
 }

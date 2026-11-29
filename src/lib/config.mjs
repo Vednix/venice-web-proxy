@@ -83,6 +83,12 @@ export const debug = !!process.env.VENICE_WEB_DEBUG
  * each answer, tool arguments, the judge's reason, image prompts). Off by
  * default: the log then keeps times, models, tool names and sizes only.
  */
+/**
+ * `VENICE_WEB_LOG=off`: the proxy writes no log at all (src/proxy.mjs turns
+ * the logger off; the other commands still print to the terminal).
+ */
+export const logEnabled = !/^(0|off|false|no)$/i.test(process.env.VENICE_WEB_LOG ?? '')
+
 export const logContent = /^(1|true|on|yes)$/i.test(process.env.VENICE_WEB_LOG_CONTENT ?? '')
 export const dumpFile = process.env.VENICE_WEB_DUMP
 

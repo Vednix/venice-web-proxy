@@ -12,11 +12,14 @@ import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createServer } from './lib/server.mjs'
 import { existsSync, readFileSync } from 'node:fs'
-import { apiKey, chatRoute, debug, host, isLoopback, logContent, opencodeConfig, port, providerID, requestTimeoutMs, sessionFile } from './lib/config.mjs'
-import { log, warn } from './lib/log.mjs'
+import { apiKey, chatRoute, debug, host, isLoopback, logContent, logEnabled, opencodeConfig, port, providerID, requestTimeoutMs, sessionFile } from './lib/config.mjs'
+import { log, setLogging, warn } from './lib/log.mjs'
 import { loadSession, mintToken } from './lib/venice.mjs'
 import { configDrift, describeDrift, modelIds, routeFor } from './lib/models.mjs'
 import { visibleTextModels } from './lib/model-filter.mjs'
+
+// VENICE_WEB_LOG=off: not one line, not even at start-up
+setLogging(logEnabled)
 
 const loginCmd = fileURLToPath(new URL('./login.mjs', import.meta.url))
 const syncCmd = fileURLToPath(new URL('./sync.mjs', import.meta.url))

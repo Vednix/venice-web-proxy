@@ -32,3 +32,23 @@ test('hasConversationText finds what older versions wrote, not the new lines', (
   ]
   assert.equal(hasConversationText(current.join('\n')), false)
 })
+
+test('setLogging(false) silences every line; the other commands keep the default', async () => {
+  const { fail, log, setLogging, warn } = await import('../src/lib/log.mjs')
+  const seen = []
+  const saved = [console.log, console.warn, console.error]
+  console.log = console.warn = console.error = (...parts) => seen.push(parts.join(' '))
+  try {
+    setLogging(false)
+    log('a')
+    warn('b')
+    fail('c')
+    assert.deepEqual(seen, [])
+    setLogging(true)
+    log('d')
+    assert.equal(seen.length, 1)
+  } finally {
+    ;[console.log, console.warn, console.error] = saved
+    setLogging(true)
+  }
+})
