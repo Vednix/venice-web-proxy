@@ -1,6 +1,6 @@
 [Unit]
 # Linux systemd --user unit. install.sh replaces __NODE__, __PROXY__ and __LOG__.
-Description=venice.ai web session as a local OpenAI-compatible endpoint (OpenCode)
+Description=Venice Web Proxy: your venice.ai web models as an OpenAI-compatible API
 After=network-online.target
 
 [Service]

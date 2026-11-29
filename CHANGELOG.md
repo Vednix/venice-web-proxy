@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Renamed on disk to venice-web-proxy, with a `venice-web-proxy` command.**
+  macOS/Linux: the code moves to `~/.local/share/venice-web-proxy`, the
+  service is `venice-web-proxy` (was `ai.opencode.venice-web`), and the
+  installer writes a `venice-web-proxy` command (`~/.local/bin`, or
+  `/usr/local/bin` for root) that opens the menu. All systems: sign-in,
+  settings and log move to `~/.config/venice-web-proxy` (was
+  `~/.config/opencode/venice-web`). The next install or update moves an
+  existing install, sign-in and settings included, and removes the old
+  service; until then the proxy keeps reading the old settings folder.
+  "Start or restart the proxy" now says what it did.
+
 - **README: what gets installed and changed.** Every folder, service, setting
   and download the installers touch, per system, and what uninstalling
   removes.

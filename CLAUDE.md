@@ -4,7 +4,7 @@ Project notes for agents (and humans) working in this repository.
 
 ## What this is
 
-A dependency-free Node proxy that turns a venice.ai **web** session into a local OpenAI-compatible endpoint, so OpenCode, Codex, Open WebUI or any OpenAI client can use the unlimited web models instead of the metered API. It lives at github.com/Vednix/venice-web-proxy (continued from CanArslanDev/opencode-venice-web; on-disk names such as `opencode-venice-web` and the service label stay for existing installs). `docs/PROTOCOL.md` documents the reverse-engineered upstream; read it before touching `src/lib/venice.mjs` or `src/lib/emulate.mjs`.
+A dependency-free Node proxy that turns a venice.ai **web** session into a local OpenAI-compatible endpoint, so OpenCode, Codex, Open WebUI or any OpenAI client can use the unlimited web models instead of the metered API. It lives at github.com/Vednix/venice-web-proxy (continued from CanArslanDev/opencode-venice-web). Installs from before the rename (`~/.local/share/opencode-venice-web`, `~/.config/opencode/venice-web`, service `ai.opencode.venice-web`) are moved to the `venice-web-proxy` names by `migrate_old_names` in install.sh and `Move-OldConfig` in install.ps1; `defaultConfigDir()` keeps reading the old settings folder while it is the only one. `docs/PROTOCOL.md` documents the reverse-engineered upstream; read it before touching `src/lib/venice.mjs` or `src/lib/emulate.mjs`.
 
 ## Layout
 
@@ -61,7 +61,7 @@ docs/ORCHESTRATOR.md          the opencode-orchestrator skill
 docs/PROTOCOL.md              upstream protocol + why tools are emulated + measurements
 docs/TROUBLESHOOTING.md       user-facing problem solving
 skills/opencode-orchestrator/ Claude Code skill: Claude orchestrates `opencode run` workers (generic, no machine-specific data)
-packaging/                    launchd plist / systemd unit templates (__NODE__ __PROXY__ __LOG__)
+packaging/                    launchd plist / systemd unit templates venice-web-proxy.* (__NODE__ __PROXY__ __LOG__)
 ```
 
 ## Commands

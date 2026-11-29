@@ -1,26 +1,42 @@
 #!/bin/sh
-# opencode-venice-web installer: run it again later for a menu.
+# Venice Web Proxy installer: run it again later (or `venice-web-proxy`) for a menu.
 # `./install.sh --help` lists the options.
 set -eu
 
 REPO_URL="${VENICE_WEB_REPO:-https://github.com/Vednix/venice-web-proxy.git}"
 REPO_BRANCH="${VENICE_WEB_BRANCH:-}" # a branch to test before it is merged
-LABEL="ai.opencode.venice-web"
+LABEL="venice-web-proxy"
+COMMAND_NAME="venice-web-proxy" # a command that opens this menu
 
 XDG_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
-INSTALL_DIR="${VENICE_WEB_INSTALL_DIR:-$HOME/.local/share/opencode-venice-web}"
-CONFIG_DIR="${VENICE_WEB_CONFIG_DIR:-$XDG_CONFIG/opencode/venice-web}"
+INSTALL_DIR="${VENICE_WEB_INSTALL_DIR:-$HOME/.local/share/venice-web-proxy}"
+CONFIG_DIR="${VENICE_WEB_CONFIG_DIR:-$XDG_CONFIG/venice-web-proxy}"
 CONFIG_FILE="${OPENCODE_CONFIG:-$XDG_CONFIG/opencode/opencode.json}"
 PLUGIN_DIR="$XDG_CONFIG/opencode/plugins"
-ENV_FILE="$CONFIG_DIR/env"
-SESSION_FILE="${VENICE_WEB_SESSION:-$CONFIG_DIR/session.json}"
-LOG_FILE="$CONFIG_DIR/proxy.log"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 UNIT="$XDG_CONFIG/systemd/user/$LABEL.service"
 
+# The names from before the rename (the project started as opencode-venice-web);
+# migrate_old_names moves an install that still uses them.
+OLD_LABEL="ai.opencode.venice-web"
+OLD_INSTALL_DIR="$HOME/.local/share/opencode-venice-web"
+OLD_CONFIG_DIR="$XDG_CONFIG/opencode/venice-web"
+OLD_PLIST="$HOME/Library/LaunchAgents/$OLD_LABEL.plist"
+OLD_UNIT="$XDG_CONFIG/systemd/user/$OLD_LABEL.service"
+OLD_SERVICE=0
+# until the move, the proxy itself keeps using the old settings folder (src/lib/env.mjs)
+if [ -z "${VENICE_WEB_CONFIG_DIR:-}" ] && [ ! -e "$CONFIG_DIR" ] && [ -d "$OLD_CONFIG_DIR" ]; then CONFIG_DIR=$OLD_CONFIG_DIR; fi
+
+set_config_paths() {
+  ENV_FILE="$CONFIG_DIR/env"
+  SESSION_FILE="${VENICE_WEB_SESSION:-$CONFIG_DIR/session.json}"
+  LOG_FILE="$CONFIG_DIR/proxy.log"
+}
+set_config_paths
+
 usage() {
   cat <<EOF
-opencode-venice-web installer
+Venice Web Proxy installer
 
   ./install.sh                   install (asks a few questions on a terminal);
                                  run again for a menu: update, sign in again,
@@ -67,7 +83,7 @@ Other
 
   curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
 
-Environment: VENICE_WEB_INSTALL_DIR (code, default $HOME/.local/share/opencode-venice-web),
+Environment: VENICE_WEB_INSTALL_DIR (code, default $HOME/.local/share/venice-web-proxy),
 VENICE_WEB_CONFIG_DIR (session, settings, log), OPENCODE_CONFIG, VENICE_WEB_REPO,
 VENICE_WEB_BRANCH (download that branch instead of the default one).
 EOF
@@ -187,7 +203,8 @@ env_get() { # the last value of a key in the settings file, quotes removed
   sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
 }
 
-ENV_HEADER1="# opencode-venice-web settings, read by the proxy at start-up."
+ENV_HEADER1="# Venice Web Proxy settings, read by the proxy at start-up."
+OLD_ENV_HEADER1="# opencode-venice-web settings, read by the proxy at start-up."
 ENV_HEADER2="# install.sh rewrites the HOST/PORT/API_KEY lines; other VENICE_WEB_* lines are kept."
 
 write_settings() { # write_settings host port key
@@ -198,7 +215,7 @@ write_settings() { # write_settings host port key
     {
       say "$ENV_HEADER1" "$ENV_HEADER2"
       if [ -f "$ENV_FILE" ]; then
-        grep -v -x -F -e "$ENV_HEADER1" -e "$ENV_HEADER2" "$ENV_FILE" | grep -v -E '^(VENICE_WEB_HOST|VENICE_WEB_PORT|VENICE_WEB_API_KEY)=' || true
+        grep -v -x -F -e "$ENV_HEADER1" -e "$OLD_ENV_HEADER1" -e "$ENV_HEADER2" "$ENV_FILE" | grep -v -E '^(VENICE_WEB_HOST|VENICE_WEB_PORT|VENICE_WEB_API_KEY)=' || true
       fi
       say "VENICE_WEB_HOST=$1" "VENICE_WEB_PORT=$2"
       if [ -n "$3" ]; then say "VENICE_WEB_API_KEY=$3"; fi
@@ -316,11 +333,15 @@ restart_service() {
   fi
 }
 
+template() { # template plist|service: the unit file template in the installed code
+  if [ -f "$INSTALL_DIR/packaging/$LABEL.$1" ]; then echo "$INSTALL_DIR/packaging/$LABEL.$1"; else echo "$INSTALL_DIR/packaging/$OLD_LABEL.$1"; fi
+}
+
 install_service() {
   if is_macos; then
     mkdir -p "$HOME/Library/LaunchAgents"
     sed -e "s|__NODE__|$NODE_BIN|g" -e "s|__PROXY__|$INSTALL_DIR/src/proxy.mjs|g" -e "s|__LOG__|$LOG_FILE|g" \
-      "$INSTALL_DIR/packaging/$LABEL.plist" >"$PLIST"
+      -e "s|<string>$OLD_LABEL</string>|<string>$LABEL</string>|" "$(template plist)" >"$PLIST"
     stop_service
     free_port
     start_service || die "could not start the launchd service ($LABEL); start it manually: launchctl load -w $PLIST"
@@ -333,7 +354,7 @@ install_service() {
     fi
     mkdir -p "$(dirname "$UNIT")"
     sed -e "s|__NODE__|$NODE_BIN|g" -e "s|__PROXY__|$INSTALL_DIR/src/proxy.mjs|g" -e "s|__LOG__|$LOG_FILE|g" \
-      "$INSTALL_DIR/packaging/$LABEL.service" >"$UNIT"
+      "$(template service)" >"$UNIT"
     systemctl --user daemon-reload
     # the port must be free first: another copy (an older install, a system
     # service, another user's) would answer in its place
@@ -629,7 +650,113 @@ show_details() {
     note "Plain HTTP: on a network you do not trust, the key and the chats can be read on the way."
   fi
   note "Settings: $ENV_FILE"
-  note "Manage it (sign in, models, update, diagnose, uninstall): sh $INSTALL_DIR/install.sh"
+  note "Manage it (sign in, models, update, diagnose, uninstall): $(menu_command)"
+}
+
+# ------------------------------------------------------------------- menu command
+
+COMMAND_MARK="# opens the Venice Web Proxy menu (written by install.sh)"
+
+command_dir() { # a folder on PATH: ~/.local/bin when it is there, /usr/local/bin for root
+  case ":$PATH:" in *":$HOME/.local/bin:"*) echo "$HOME/.local/bin"; return 0 ;; esac
+  if [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then echo /usr/local/bin; return 0; fi
+  echo "$HOME/.local/bin"
+}
+
+command_file() { # the command, when it is ours
+  for dir in "$HOME/.local/bin" /usr/local/bin; do
+    if [ -f "$dir/$COMMAND_NAME" ] && grep -qF "$COMMAND_MARK" "$dir/$COMMAND_NAME" 2>/dev/null; then echo "$dir/$COMMAND_NAME"; return 0; fi
+  done
+  return 1
+}
+
+# `venice-web-proxy` opens the menu (any option is passed on to install.sh).
+install_command() {
+  dir=$(command_dir)
+  file="$dir/$COMMAND_NAME"
+  if [ -e "$file" ] && ! grep -qF "$COMMAND_MARK" "$file" 2>/dev/null; then
+    note "$file already exists and is not from this installer; left it alone"
+    return 0
+  fi
+  mkdir -p "$dir" && printf '#!/bin/sh\n%s\nexec sh "%s/install.sh" "$@"\n' "$COMMAND_MARK" "$INSTALL_DIR" >"$file" && chmod 755 "$file" || {
+    note "could not write $file; the menu is: sh $INSTALL_DIR/install.sh"
+    return 0
+  }
+  case ":$PATH:" in
+    *":$dir:"*) ok "the menu opens with the command: $COMMAND_NAME" ;;
+    *) ok "the menu opens with: $file"
+       note "(after your next login, or once $dir is on your PATH, just: $COMMAND_NAME)" ;;
+  esac
+}
+
+remove_command() {
+  while file=$(command_file); do rm -f "$file"; done
+}
+
+# How to open the menu, for the messages.
+menu_command() {
+  if file=$(command_file); then
+    case ":$PATH:" in *":$(dirname "$file"):"*) echo "$COMMAND_NAME"; return 0 ;; esac
+    echo "$file"
+  else
+    echo "sh $INSTALL_DIR/install.sh"
+  fi
+}
+
+# ------------------------------------------------------------------- old names
+
+# The project started as opencode-venice-web: the code was in
+# ~/.local/share/opencode-venice-web, the settings in ~/.config/opencode/venice-web
+# and the service was ai.opencode.venice-web. Moves such an install to the
+# new names once (settings and sign-in included); a new install has nothing to move.
+migrate_old_names() {
+  OLD_SERVICE=0
+  if [ -f "$OLD_UNIT" ] || [ -f "$OLD_PLIST" ]; then OLD_SERVICE=1; fi
+  move_config=0
+  if [ -z "${VENICE_WEB_CONFIG_DIR:-}" ] && [ "$CONFIG_DIR" = "$OLD_CONFIG_DIR" ]; then move_config=1; fi
+  move_code=0
+  if [ -z "${VENICE_WEB_INSTALL_DIR:-}" ] && [ -f "$OLD_INSTALL_DIR/src/proxy.mjs" ] && [ ! -e "$INSTALL_DIR" ]; then move_code=1; fi
+  [ "$OLD_SERVICE$move_config$move_code" != 000 ] || return 0
+
+  say ""
+  note "moving the install from its old name (opencode-venice-web) to venice-web-proxy"
+  if [ "$OLD_SERVICE" = 1 ]; then
+    if is_macos; then
+      launchctl bootout "gui/$(id -u)/$OLD_LABEL" 2>/dev/null || true
+    elif have systemctl; then
+      systemctl --user disable "$OLD_LABEL.service" >/dev/null 2>&1 || true
+      systemctl --user stop --no-block "$OLD_LABEL.service" 2>/dev/null || true
+      # an old proxy waits for its open connections; do not wait 90 s for it
+      i=0
+      while systemctl --user is-active --quiet "$OLD_LABEL.service" 2>/dev/null; do
+        i=$((i + 1))
+        if [ "$i" -gt 12 ]; then systemctl --user kill -s KILL "$OLD_LABEL.service" 2>/dev/null || true; break; fi
+        sleep 0.5
+      done
+    fi
+    rm -f "$OLD_UNIT" "$OLD_PLIST"
+    if ! is_macos && have systemctl; then systemctl --user daemon-reload 2>/dev/null || true; fi
+    ok "removed the old service $OLD_LABEL"
+  fi
+  if [ "$move_config" = 1 ]; then
+    if [ -e "$XDG_CONFIG/venice-web-proxy" ]; then
+      note "both $OLD_CONFIG_DIR and $XDG_CONFIG/venice-web-proxy exist; kept the old one in use"
+    else
+      mkdir -p "$XDG_CONFIG"
+      mv "$OLD_CONFIG_DIR" "$XDG_CONFIG/venice-web-proxy"
+      CONFIG_DIR="$XDG_CONFIG/venice-web-proxy"
+      set_config_paths
+      ok "moved the sign-in and settings to $CONFIG_DIR"
+    fi
+  fi
+  if [ "$move_code" = 1 ]; then
+    mkdir -p "$(dirname "$INSTALL_DIR")"
+    mv "$OLD_INSTALL_DIR" "$INSTALL_DIR"
+    ok "moved the program to $INSTALL_DIR"
+  fi
+  if [ -f "$OLD_INSTALL_DIR/install.sh" ]; then
+    note "$OLD_INSTALL_DIR is no longer used; delete it when you like"
+  fi
 }
 
 # ------------------------------------------------------------------- uninstall / logs / status
@@ -641,6 +768,7 @@ uninstall() {
   if [ "$SYNC" != 0 ] && [ -f "$INSTALL_DIR/src/sync.mjs" ] && [ -f "$CONFIG_FILE" ]; then
     node "$INSTALL_DIR/src/sync.mjs" --remove --config "$CONFIG_FILE" || true
   fi
+  remove_command
   rm -rf "$INSTALL_DIR"
   if [ "$PURGE" = 1 ]; then
     rm -rf "$CONFIG_DIR"
@@ -657,6 +785,8 @@ show_logs() {
 run_doctor() {
   if [ -f "$INSTALL_DIR/src/doctor.mjs" ]; then node "$INSTALL_DIR/src/doctor.mjs" || true; fi
 }
+
+[ "$ACTION" = connect ] || migrate_old_names
 
 case "$ACTION" in
   uninstall) uninstall; exit 0 ;;
@@ -724,10 +854,12 @@ restart_checked() {
   HOST=$(env_get VENICE_WEB_HOST); HOST=${HOST:-127.0.0.1}
   PORT=$(env_get VENICE_WEB_PORT); PORT=${PORT:-3456}
   KEY=$(env_get VENICE_WEB_API_KEY)
+  if service_running; then note "stopping the proxy..."; was=restarted; else was=started; fi
   pause_service >/dev/null 2>&1 || true
   free_port
+  note "starting it..."
   restart_service
-  if wait_for_proxy && service_running; then ok "the proxy is running on port $PORT"; else warn "the proxy does not answer yet; pick \"Show the end of the log\""; fi
+  if wait_for_proxy && service_running; then ok "$was: the proxy is running on port $PORT (with the current settings and sign-in)"; else warn "the proxy does not answer yet; pick \"Show the end of the log\""; fi
 }
 
 back_to_menu() {
@@ -750,6 +882,15 @@ wait_once() { # wait_once port: the proxy answers /health right now
 }
 
 if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
+  # an install moved from the old names needs its service again
+  if [ "$OLD_SERVICE" = 1 ]; then
+    HOST=$(env_get VENICE_WEB_HOST); HOST=${HOST:-127.0.0.1}
+    PORT=$(env_get VENICE_WEB_PORT); PORT=${PORT:-3456}
+    KEY=$(env_get VENICE_WEB_API_KEY)
+    install_service
+    if wait_for_proxy && service_running; then ok "the proxy is running again as $LABEL"; fi
+  fi
+  command_file >/dev/null || install_command
   while :; do
     banner
     say "   installed in $INSTALL_DIR"
@@ -846,6 +987,7 @@ for item in src packaging docs package.json README.md CLAUDE.md LICENSE install.
   cp -R "$SOURCE_DIR/$item" "$INSTALL_DIR/$item"
 done
 ok "installed in $INSTALL_DIR"
+install_command
 
 # ------------------------------------------------------------------- settings
 
@@ -889,8 +1031,8 @@ if [ "$SERVICE" = 1 ]; then
   install_service
   if service_installed && wait_for_proxy; then
     if service_running; then ok "the proxy is running"
-    else warn "something answers on port $PORT, but it is not this proxy (it did not start); see: sh $INSTALL_DIR/install.sh --logs"; fi
-  elif service_installed; then warn "the proxy does not answer yet; see: sh $INSTALL_DIR/install.sh --logs"; fi
+    else warn "something answers on port $PORT, but it is not this proxy (it did not start); see: $(menu_command) --logs"; fi
+  elif service_installed; then warn "the proxy does not answer yet; see: $(menu_command) --logs"; fi
 else
   say "no background service (--no-service); start it with: node $INSTALL_DIR/src/proxy.mjs"
 fi
@@ -911,7 +1053,7 @@ if ! signed_in_as >/dev/null && [ "$TTY" = 1 ]; then
 fi
 say ""
 if account=$(signed_in_as); then
-  printf '  %s[ok] All done.%s Later: sh %s (sign in, models, update, uninstall)\n' "$C_GREEN" "$C_OFF" "$INSTALL_DIR/install.sh"
+  printf '  %s[ok] All done.%s The menu (sign in, models, update, uninstall): %s%s%s\n' "$C_GREEN" "$C_OFF" "$C_BOLD" "$(menu_command)" "$C_OFF"
 else
-  printf '  %s[!]  Installed, not signed in yet.%s Later: sh %s and pick "Sign in again"\n' "$C_YELLOW" "$C_OFF" "$INSTALL_DIR/install.sh"
+  printf '  %s[!]  Installed, not signed in yet.%s Later: %s and pick "Sign in again"\n' "$C_YELLOW" "$C_OFF" "$(menu_command)"
 fi

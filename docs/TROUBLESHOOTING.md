@@ -6,7 +6,7 @@ Work through the list in order; most problems are auth or OpenCode config, not t
 
 ```sh
 node src/doctor.mjs
-tail -40 ~/.config/opencode/venice-web/proxy.log
+tail -40 ~/.config/venice-web-proxy/proxy.log
 ```
 
 `doctor` checks node, the session file, the running proxy and the OpenCode provider. The log line for every request looks like this - if you see `->` but no `<-`, the upstream call is failing:
@@ -23,7 +23,7 @@ tail -40 ~/.config/opencode/venice-web/proxy.log
 Symptom: the model says things like *"the tools are not available / Tool not found"* although OpenCode listed them.
 
 1. Look at the log: `<- no tools • text: …` means the model ignored the envelope.
-2. `VENICE_WEB_DEBUG=1` + restart, then read `~/.config/opencode/venice-web/debug.log` - it contains every raw model reply and whether it parsed.
+2. `VENICE_WEB_DEBUG=1` + restart, then read `~/.config/venice-web-proxy/debug.log` - it contains every raw model reply and whether it parsed.
 3. If the raw text *is* an envelope and still does not parse, you found a parser bug: the envelope scanner lives in `src/lib/emulate.mjs` (`extractEnvelopes`), with tests in `test/emulate.test.mjs`.
 4. If the raw text is prose, the model is not following the contract: switch models (`venice-web/qwen-3-8-27b` and `venice-web/zai-org-glm-5.2` are the most obedient in testing) or tighten `TOOL_PROMPT`.
 
@@ -34,8 +34,8 @@ The session cookie is stale, was rotated by a fresh browser login, or Cloudflare
 ```sh
 node src/login.mjs           # re-read the cookie from the browser
 node src/login.mjs --window    # or: sign in again in a separate browser window
-launchctl kickstart -k gui/$(id -u)/ai.opencode.venice-web   # macOS: restart the service
-systemctl --user restart ai.opencode.venice-web               # Linux
+launchctl kickstart -k gui/$(id -u)/venice-web-proxy   # macOS: restart the service
+systemctl --user restart venice-web-proxy               # Linux
 ```
 
 If the message says `(fetch)`, the request went through Node's own HTTP client, which Cloudflare blocks on the inference route. Install `curl` (or point `VENICE_WEB_CURL` at one) and leave `VENICE_WEB_TRANSPORT` unset. If it says `(curl)` and fresh cookies do not help, read `docs/PROTOCOL.md` §1: Venice may have changed what its Cloudflare rule looks at. On Linux the proxy already asks an OpenSSL curl for TLS 1.3 only, which is what gets it past the rule today; if that stops working, try `VENICE_WEB_CURL_TLS_ARGS="--tls-max 1.2"` (also measured to pass) and restart the proxy.
@@ -46,7 +46,7 @@ Logging out of venice.ai in the browser invalidates `__client` - sign in again, 
 
 ## Windows: the proxy does not answer
 
-Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\opencode\venice-web\proxy.log`. *Start or restart the proxy* in the same menu starts it again (*Stop the proxy* stops it). The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it with Windows*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
+Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\venice-web-proxy\proxy.log`. *Start or restart the proxy* in the same menu starts it again (*Stop the proxy* stops it). The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it with Windows*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
 
 ## `403` "Attention Required!" / the installer says BLOCKED
 
@@ -128,17 +128,17 @@ macOS:
 
 ```sh
 launchctl list | grep venice-web
-launchctl kickstart -k gui/$(id -u)/ai.opencode.venice-web
-tail -f ~/.config/opencode/venice-web/proxy.log
-launchctl bootout gui/$(id -u)/ai.opencode.venice-web     # stop
+launchctl kickstart -k gui/$(id -u)/venice-web-proxy
+tail -f ~/.config/venice-web-proxy/proxy.log
+launchctl bootout gui/$(id -u)/venice-web-proxy     # stop
 ```
 
 Linux:
 
 ```sh
-systemctl --user status ai.opencode.venice-web
-systemctl --user restart ai.opencode.venice-web
-journalctl --user -u ai.opencode.venice-web -f
+systemctl --user status venice-web-proxy
+systemctl --user restart venice-web-proxy
+journalctl --user -u venice-web-proxy -f
 ```
 
 ## A turn produces no output and the session looks frozen

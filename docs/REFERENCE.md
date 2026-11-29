@@ -50,11 +50,11 @@ Full details, including the exact request/response shapes and the tool-emulation
 
 ## Configuration
 
-All settings are optional. They come from the environment or from the **settings file** `~/.config/opencode/venice-web/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (`./install.sh` → menu, or `systemctl --user restart ai.opencode.venice-web`).
+All settings are optional. They come from the environment or from the **settings file** `~/.config/venice-web-proxy/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (`./install.sh` → menu, or `systemctl --user restart venice-web-proxy`).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VENICE_WEB_CONFIG_DIR` | `~/.config/opencode/venice-web` | session file, settings file and log |
+| `VENICE_WEB_CONFIG_DIR` | `~/.config/venice-web-proxy` | session file, settings file and log |
 | `VENICE_WEB_ENV_FILE` | `<config dir>/env` | the settings file; empty reads none |
 | `VENICE_WEB_LOG_FILE` | none | also append every log line to this file (the Windows launcher sets it to `<config dir>/proxy.log`) |
 | `VENICE_WEB_SESSION` | `<config dir>/session.json` | session file path |
@@ -82,7 +82,7 @@ All settings are optional. They come from the environment or from the **settings
 
 ## Security and privacy
 
-- The session file (`~/.config/opencode/venice-web/session.json`, mode `600`) holds your Clerk cookie - treat it like a login token, keep it out of git.
+- The session file (`~/.config/venice-web-proxy/session.json`, mode `600`) holds your Clerk cookie - treat it like a login token, keep it out of git.
 - Only `clerk.venice.ai` and `outerface.venice.ai` are contacted (inference through the system `curl`; its headers go through a private `0600` file that is deleted as soon as curl has read it, so the token never appears in the process list). The Cloudflare preflight sends one empty request to `outerface.venice.ai`, with no cookie.
 - The proxy listens on loopback by default. Anything that can reach it can use your Venice account: on another address, use an API key (the installer creates one; the proxy and the doctor warn without it) and open the port only to the computers that use it. Without the key `/health` only says whether the proxy is up, not which account it uses.
 - Plain HTTP: on a network you do not trust, the key and the chats can be read on the way. Add HTTPS (a reverse proxy) or a VPN if that matters to you.

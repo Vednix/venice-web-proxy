@@ -8,13 +8,22 @@
  * are taken, and a variable that is already set wins over the file.
  * `VENICE_WEB_ENV_FILE` names another file; an empty value loads none.
  */
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-/** Where the session file, the settings and the log live. */
-export function defaultConfigDir(env = process.env) {
-  return path.resolve(env.VENICE_WEB_CONFIG_DIR ?? path.join(env.XDG_CONFIG_HOME ?? path.join(os.homedir(), '.config'), 'opencode', 'venice-web'))
+/**
+ * Where the session file, the settings and the log live:
+ * `~/.config/venice-web-proxy`. Installs from before the rename kept them in
+ * `~/.config/opencode/venice-web`; that folder is used while it is the only
+ * one (the installers move it on the next install or update).
+ */
+export function defaultConfigDir(env = process.env, exists = existsSync) {
+  if (env.VENICE_WEB_CONFIG_DIR) return path.resolve(env.VENICE_WEB_CONFIG_DIR)
+  const base = env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config')
+  const current = path.resolve(base, 'venice-web-proxy')
+  const legacy = path.resolve(base, 'opencode', 'venice-web')
+  return !exists(current) && exists(legacy) ? legacy : current
 }
 
 export function envFilePath(env = process.env) {

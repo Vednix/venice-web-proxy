@@ -49,7 +49,7 @@ Open a terminal and run:
 curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
 ```
 
-You need **Node.js 22 or newer**, `curl` and `git` (macOS: `brew install node`; on Debian/Ubuntu the packaged Node is too old, use [NodeSource](https://github.com/nodesource/distributions)). It asks the same questions as on Windows, and signs you in with a browser window or reads the login from a browser on that computer where you are already signed in to venice.ai (Brave, Chrome, Edge, Chromium). It runs the proxy as a background service (launchd or systemd) and, when OpenCode is installed, adds the models to it. Run the same command again, or `sh ~/.local/share/opencode-venice-web/install.sh`, for the menu.
+You need **Node.js 22 or newer**, `curl` and `git` (macOS: `brew install node`; on Debian/Ubuntu the packaged Node is too old, use [NodeSource](https://github.com/nodesource/distributions)). It asks the same questions as on Windows, and signs you in with a browser window or reads the login from a browser on that computer where you are already signed in to venice.ai (Brave, Chrome, Edge, Chromium). It runs the proxy as a background service (launchd or systemd) and, when OpenCode is installed, adds the models to it. For the menu later (sign in again, models, update, uninstall), type `venice-web-proxy` in a terminal, or run the same install command again.
 
 ### A server for other devices (VPS, home server)
 
@@ -158,7 +158,7 @@ Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IM
 ## Updating and uninstalling
 
 - **Windows:** Start menu → **Venice Web Proxy** → *Update* or *Uninstall*.
-- **macOS / Linux:** run the install command again (or `sh ~/.local/share/opencode-venice-web/install.sh`) and pick *Update* or *Uninstall*. Without questions: `--yes`, `--uninstall`, `--status`, `--logs`; `--help` lists everything.
+- **macOS / Linux:** type `venice-web-proxy` (or run the install command again) and pick *Update* or *Uninstall*. Without questions: `--yes`, `--uninstall`, `--status`, `--logs`; `--help` lists everything.
 
 Updating keeps your sign-in and settings. If OpenCode runs on another computer, run [its command](#opencode-on-another-computer) there again after an update so it learns about new models and limits.
 
@@ -168,10 +168,10 @@ Everything goes into your own user folders: no administrator rights are needed (
 
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
-| The program | `%LOCALAPPDATA%\venice-web-proxy` | `~/.local/share/opencode-venice-web` | `~/.local/share/opencode-venice-web` |
-| Sign-in, settings, log | `%USERPROFILE%\.config\opencode\venice-web` | `~/.config/opencode/venice-web` | `~/.config/opencode/venice-web` |
-| Runs in the background through | a shortcut in your Startup folder, only if you said yes | `~/Library/LaunchAgents/ai.opencode.venice-web.plist` | `~/.config/systemd/user/ai.opencode.venice-web.service` |
-| Menu | Start menu entry "Venice Web Proxy" | run `install.sh` again | run `install.sh` again |
+| The program | `%LOCALAPPDATA%\venice-web-proxy` | `~/.local/share/venice-web-proxy` | `~/.local/share/venice-web-proxy` |
+| Sign-in, settings, log | `%USERPROFILE%\.config\venice-web-proxy` | `~/.config/venice-web-proxy` | `~/.config/venice-web-proxy` |
+| Runs in the background through | a shortcut in your Startup folder, only if you said yes | `~/Library/LaunchAgents/venice-web-proxy.plist` | `~/.config/systemd/user/venice-web-proxy.service` |
+| Menu | Start menu entry "Venice Web Proxy" | the command `venice-web-proxy` (`~/.local/bin`) | the command `venice-web-proxy` (`~/.local/bin`, or `/usr/local/bin` for root) |
 
 The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linux only your user can read it), `env` (address, port, API key, model choices) and `proxy.log`.
 
@@ -181,6 +181,7 @@ The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linu
 - **Node.js**, only if it is missing or too old: Windows installs Node.js LTS with `winget` (Windows may ask for approval). On macOS and Linux the installer stops and tells you how to get it. Uninstalling leaves Node.js in place, since other programs may use it.
 - **Windows firewall**, only if other devices should reach the proxy: a rule named "Venice Web Proxy (TCP *port*)" (Windows asks for administrator approval). Uninstalling removes it.
 - **Linux, on a server:** if you agree, `loginctl enable-linger` keeps your user's services running after you log out.
+- **Installs from before the rename** (`opencode-venice-web` folders, service `ai.opencode.venice-web`) are moved to the new names on the next install or update, sign-in and settings included.
 - **An older copy on the same port** is stopped and turned off only after you say so; the installer shows which program and which service it is first.
 
 **What it downloads and contacts**
@@ -215,7 +216,7 @@ The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Troubleshooting
 
-- **Something stopped working:** open the menu (Windows: **Venice Web Proxy** in the Start menu; macOS and Linux: run the installer again) and pick *Diagnose a problem*. It checks the connection to Venice (a blocked IP), whether the venice.ai login still works (signed out), whether the proxy is running and the API key, and says what to do for each problem it finds. Without the menu: `node ~/.local/share/opencode-venice-web/src/doctor.mjs` (Windows: `node $env:LOCALAPPDATA\venice-web-proxy\src\doctor.mjs`).
+- **Something stopped working:** open the menu (Windows: **Venice Web Proxy** in the Start menu; macOS and Linux: `venice-web-proxy`) and pick *Diagnose a problem*. It checks the connection to Venice (a blocked IP), whether the venice.ai login still works (signed out), whether the proxy is running and the API key, and says what to do for each problem it finds. Without the menu: `node ~/.local/share/venice-web-proxy/src/doctor.mjs` (Windows: `node $env:LOCALAPPDATA\venice-web-proxy\src\doctor.mjs`).
 - **"refresh the cookies" / HTTP 401:** your login expired; menu → *Sign in again*.
 - **"Attention Required!" / HTTP 403:** Cloudflare blocks the connection; see [Is my connection blocked?](#is-my-connection-blocked).
 - **An app shows old models or limits:** update, then (OpenCode on another computer) run [its command](#opencode-on-another-computer) there again.

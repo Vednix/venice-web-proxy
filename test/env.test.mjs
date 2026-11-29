@@ -33,7 +33,16 @@ test('envFilePath: config dir by default, VENICE_WEB_ENV_FILE overrides, empty d
   assert.equal(envFilePath({ VENICE_WEB_CONFIG_DIR: '/x/y' }), path.resolve('/x/y', 'env'))
   assert.equal(envFilePath({ VENICE_WEB_ENV_FILE: '/a/b' }), '/a/b')
   assert.equal(envFilePath({ VENICE_WEB_ENV_FILE: '' }), null)
-  assert.equal(defaultConfigDir({ XDG_CONFIG_HOME: '/cfg' }), path.resolve('/cfg/opencode/venice-web'))
+  assert.equal(defaultConfigDir({ XDG_CONFIG_HOME: '/cfg' }, () => false), path.resolve('/cfg/venice-web-proxy'))
+})
+
+test('defaultConfigDir: the folder from before the rename is used while it is the only one', () => {
+  const only = (...dirs) => (dir) => dirs.map((d) => path.resolve(d)).includes(dir)
+  const env = { XDG_CONFIG_HOME: '/cfg' }
+  assert.equal(defaultConfigDir(env, only('/cfg/opencode/venice-web')), path.resolve('/cfg/opencode/venice-web'))
+  assert.equal(defaultConfigDir(env, only('/cfg/opencode/venice-web', '/cfg/venice-web-proxy')), path.resolve('/cfg/venice-web-proxy'))
+  assert.equal(defaultConfigDir(env, only('/cfg/venice-web-proxy')), path.resolve('/cfg/venice-web-proxy'))
+  assert.equal(defaultConfigDir({ ...env, VENICE_WEB_CONFIG_DIR: '/x' }, only('/cfg/opencode/venice-web')), path.resolve('/x'))
 })
 
 test('loadEnvFile: fills unset keys only, a missing file is fine', () => {

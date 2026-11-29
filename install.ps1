@@ -48,8 +48,13 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::S
 
 $RepoZip = if ($env:VENICE_WEB_REPO_ZIP) { $env:VENICE_WEB_REPO_ZIP } else { 'https://github.com/Vednix/venice-web-proxy/archive/refs/heads/main.zip' }
 $InstallDir = if ($env:VENICE_WEB_INSTALL_DIR) { $env:VENICE_WEB_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'venice-web-proxy' }
-# the same folder the proxy itself uses (src/lib/env.mjs defaultConfigDir)
-$ConfigDir = if ($env:VENICE_WEB_CONFIG_DIR) { $env:VENICE_WEB_CONFIG_DIR } elseif ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME 'opencode\venice-web' } else { Join-Path $env:USERPROFILE '.config\opencode\venice-web' }
+# the same folder the proxy itself uses (src/lib/env.mjs defaultConfigDir):
+# .config\venice-web-proxy; installs from before the rename used
+# .config\opencode\venice-web, which stays in use until Move-OldConfig moves it
+$ConfigBase = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $env:USERPROFILE '.config' }
+$NewConfigDir = Join-Path $ConfigBase 'venice-web-proxy'
+$OldConfigDir = Join-Path $ConfigBase 'opencode\venice-web'
+$ConfigDir = if ($env:VENICE_WEB_CONFIG_DIR) { $env:VENICE_WEB_CONFIG_DIR } elseif (-not (Test-Path $NewConfigDir) -and (Test-Path $OldConfigDir)) { $OldConfigDir } else { $NewConfigDir }
 $EnvFile = Join-Path $ConfigDir 'env'
 $SessionFile = Join-Path $ConfigDir 'session.json'
 $LogFile = Join-Path $ConfigDir 'proxy.log'
@@ -617,6 +622,22 @@ function Invoke-Sync {
   if ($code -eq 0) { Ok 'OpenCode: models added (restart OpenCode to see them)' }
 }
 
+# The settings folder from before the rename moves to .config\venice-web-proxy
+# (the proxy must be stopped: Windows cannot move a folder with an open file).
+function Move-OldConfig {
+  if ($env:VENICE_WEB_CONFIG_DIR -or $ConfigDir -ne $OldConfigDir -or (Test-Path $NewConfigDir)) { return }
+  try {
+    Move-Item -LiteralPath $OldConfigDir -Destination $NewConfigDir -ErrorAction Stop
+    $script:ConfigDir = $NewConfigDir
+    $script:EnvFile = Join-Path $NewConfigDir 'env'
+    $script:SessionFile = Join-Path $NewConfigDir 'session.json'
+    $script:LogFile = Join-Path $NewConfigDir 'proxy.log'
+    Ok "moved the sign-in and settings to $NewConfigDir"
+  } catch {
+    Dim "kept the settings in $OldConfigDir (could not move it: $($_.Exception.Message))"
+  }
+}
+
 function Install-All([bool]$AskQuestions, [bool]$ForceLogin) {
   Banner
   Step '1/6' 'Node.js'
@@ -627,6 +648,7 @@ function Install-All([bool]$AskQuestions, [bool]$ForceLogin) {
   Step '3/6' 'Can this connection reach Venice?'
   if ($AskQuestions) { Test-Cloudflare $source } else { Dim 'checked at install time' }
   Stop-Proxy
+  Move-OldConfig
   $wasInstalled = Test-Path (Join-Path $InstallDir 'src\proxy.mjs')
   Copy-Code $source
   New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
