@@ -78,6 +78,8 @@ test('clientFromString: Cookie header, bare value, JSON export', async () => {
   assert.equal(clientFromString(`  ${value}\n`), value)
   assert.equal(clientFromString(JSON.stringify([{ name: '__client', value }])), value)
   assert.throws(() => clientFromString('hello world'), /no __client cookie/)
+  // a venice.ai request's cookie line: __client goes to clerk.venice.ai only
+  assert.throws(() => clientFromString('__client_uat=1764380000; __session=x'), /request to clerk\.venice\.ai/)
 })
 
 test('chromeMajor / linuxUserAgent: the installed browser version, else a recent default', async () => {
