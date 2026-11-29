@@ -46,6 +46,7 @@ import {
 } from './classic.mjs'
 import { debugRaw, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
+import { visibleImageModels, visibleTextModels } from './model-filter.mjs'
 import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat } from './venice.mjs'
 import {
   ImageRequestError,
@@ -108,11 +109,12 @@ async function readJson(req) {
   return parseJsonText((await readRaw(req)).toString('utf8'))
 }
 
-/** Model catalog in OpenAI shape. */
-function modelList() {
+/** Model catalog in OpenAI shape: the models VENICE_WEB_MODELS lists (all by default). */
+export function modelList(env = process.env) {
+  const visible = new Set(visibleTextModels(env, chatRoute))
   return {
     object: 'list',
-    data: Object.entries(MODELS).map(([id, model]) => ({
+    data: Object.entries(MODELS).filter(([id]) => visible.has(id)).map(([id, model]) => ({
       id,
       object: 'model',
       owned_by: providerID,
@@ -851,7 +853,7 @@ export function createServer({ apiKey = configApiKey } = {}) {
       }
 
       if (req.method === 'GET' && (url.pathname === '/v1/images/models' || url.pathname === '/images/models')) {
-        return json(res, 200, imageModelCatalog(imageRoute))
+        return json(res, 200, imageModelCatalog(imageRoute, visibleImageModels()))
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/images/generations')) {

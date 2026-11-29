@@ -8,7 +8,7 @@
  * are taken, and a variable that is already set wins over the file.
  * `VENICE_WEB_ENV_FILE` names another file; an empty value loads none.
  */
-import { readFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -54,4 +54,49 @@ export function loadEnvFile(env = process.env, file = envFilePath(env)) {
     loaded.push(key)
   }
   return loaded
+}
+
+/**
+ * `text` with `values` set: each key's line is replaced in place (or appended),
+ * a null value removes it; comments and other lines stay as they are.
+ */
+export function updateEnvText(text, values) {
+  const lines = String(text ?? '').split(/\r?\n/)
+  if (lines.at(-1) === '') lines.pop()
+  const pending = new Map(Object.entries(values))
+  const out = []
+  for (const line of lines) {
+    const key = /^\s*(?:export\s+)?(VENICE_WEB_[A-Z0-9_]+)\s*=/.exec(line)?.[1]
+    if (key && pending.has(key)) {
+      const value = pending.get(key)
+      pending.delete(key)
+      if (value !== null && value !== undefined) out.push(`${key}=${value}`)
+      continue
+    }
+    if (key && Object.hasOwn(values, key)) continue // a second line for the same key
+    out.push(line)
+  }
+  for (const [key, value] of pending) if (value !== null && value !== undefined) out.push(`${key}=${value}`)
+  return out.length ? `${out.join('\n')}\n` : ''
+}
+
+/** Writes `values` into the settings file (created with mode 600 if missing). */
+export function writeEnvValues(values, file = envFilePath()) {
+  if (!file) throw new Error('no settings file (VENICE_WEB_ENV_FILE is empty)')
+  let text = ''
+  try {
+    text = readFileSync(file, 'utf8')
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+  mkdirSync(path.dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, updateEnvText(text, values), { mode: 0o600 })
+  renameSync(tmp, file)
+  try {
+    chmodSync(file, 0o600)
+  } catch {
+    /* Windows */
+  }
+  return file
 }

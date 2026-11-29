@@ -13,7 +13,7 @@ const current = () => Object.fromEntries(Object.entries(MODELS).map(([id, model]
 
 test('configDrift: a config the sync just wrote is current', () => {
   const drift = configDrift(current())
-  assert.deepEqual(drift, { missing: [], removed: [], changed: [] })
+  assert.deepEqual(drift, { missing: [], removed: [], changed: [], hidden: [] })
   assert.equal(describeDrift(drift), null)
 })
 
@@ -71,7 +71,7 @@ test('sync: writes the current models and migrates an old config', () => {
     provider: { 'venice-web': { options: { baseURL: 'http://127.0.0.1:3456/v1' }, models: { 'zai-org-glm-4.6': {} } }, other: { keep: true } },
   })
   const provider = written.provider['venice-web']
-  assert.deepEqual(configDrift(provider.models), { missing: [], removed: [], changed: [] })
+  assert.deepEqual(configDrift(provider.models), { missing: [], removed: [], changed: [], hidden: [] })
   assert.equal(provider.options.baseURL, 'http://127.0.0.1:3456/v1')
   assert.equal(written.model, 'venice-web/deepseek-v4-1-flash-uncensored')
   assert.deepEqual(written.provider.other, { keep: true })

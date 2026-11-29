@@ -9,6 +9,9 @@
  *   node src/sync.mjs --config <path> # target another config file
  *   node src/sync.mjs --base-url <url> # proxy on another machine (kept on later syncs)
  *   node src/sync.mjs --api-key <key>  # the proxy's VENICE_WEB_API_KEY (kept on later syncs)
+ *
+ * Only the models the proxy lists are written: VENICE_WEB_MODELS here, or,
+ * for a proxy on another machine, that proxy's own /v1/models.
  */
 import './lib/load-env.mjs'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -16,6 +19,7 @@ import path from 'node:path'
 import { apiKey, chatRoute, opencodeConfig, port, providerID } from './lib/config.mjs'
 import { DEFAULT_MODEL, DEFAULT_SMALL_MODEL, MODEL_ALIASES, MODELS, openCodeModel, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
+import { visibleTextModels } from './lib/model-filter.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -56,6 +60,29 @@ function providerApiKey(current, wanted) {
   return providerID
 }
 
+const isLocal = (url) => {
+  try {
+    return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(new URL(url).hostname)
+  } catch {
+    return true
+  }
+}
+
+/** The ids a proxy on another machine lists, or null when it does not answer. */
+async function remoteModels(baseURL, key) {
+  try {
+    const response = await fetch(`${String(baseURL).replace(/\/$/, '')}/models`, {
+      headers: key && key !== providerID ? { authorization: `Bearer ${key}` } : {},
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) return null
+    const ids = (await response.json()).data?.map((model) => model.id).filter((id) => MODELS[id])
+    return Array.isArray(ids) ? ids : null
+  } catch {
+    return null
+  }
+}
+
 const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {}
 
 if (args.includes('--remove')) {
@@ -66,13 +93,27 @@ if (args.includes('--remove')) {
   config.$schema ??= 'https://opencode.ai/config.json'
   config.provider ??= {}
   const baseURL = providerBaseURL(config.provider[providerID]?.options?.baseURL, flag('base-url'))
+  const key = providerApiKey(config.provider[providerID]?.options?.apiKey, flag('api-key'))
+  let visible = isLocal(baseURL) ? null : await remoteModels(baseURL, key)
+  if (!visible) visible = visibleTextModels(process.env, chatRoute)
+  if (!visible.length) warn('no model is listed (VENICE_WEB_MODELS=none): OpenCode gets the provider without models')
   config.provider[providerID] = {
     name: 'Venice Web (unlimited)',
     npm: '@ai-sdk/openai-compatible',
-    options: { baseURL, apiKey: providerApiKey(config.provider[providerID]?.options?.apiKey, flag('api-key')) },
+    options: { baseURL, apiKey: key },
     models: Object.fromEntries(
-      Object.entries(MODELS).map(([id, model]) => [id, openCodeModel(model, routeFor(id, chatRoute))]),
+      Object.entries(MODELS).filter(([id]) => visible.includes(id)).map(([id, model]) => [id, openCodeModel(model, routeFor(id, chatRoute))]),
     ),
+  }
+  // a default the user hid moves to the first model still listed
+  const listed = (id) => visible.includes(id)
+  const firstListed = (preferred) => (listed(preferred) ? preferred : visible[0])
+  for (const key of ['model', 'small_model']) {
+    const [provider, id] = String(config[key] ?? '').split(/\/(.*)/s)
+    if (provider === providerID && MODELS[id] && !listed(id) && visible.length) {
+      config[key] = `${providerID}/${visible[0]}`
+      log(`${key}: ${providerID}/${id} is hidden -> ${config[key]}`)
+    }
   }
   // move `model` / `small_model` off ids Venice renamed
   for (const key of ['model', 'small_model']) {
@@ -82,9 +123,9 @@ if (args.includes('--remove')) {
       log(`${key}: ${providerID}/${id} -> ${config[key]}`)
     }
   }
-  if (args.includes('--default')) {
-    config.model = `${providerID}/${DEFAULT_MODEL}`
-    config.small_model = `${providerID}/${DEFAULT_SMALL_MODEL}`
+  if (args.includes('--default') && visible.length) {
+    config.model = `${providerID}/${firstListed(DEFAULT_MODEL)}`
+    config.small_model = `${providerID}/${firstListed(DEFAULT_SMALL_MODEL)}`
   }
 }
 
@@ -93,7 +134,7 @@ const tmp = `${configPath}.tmp`
 writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`)
 renameSync(tmp, configPath)
 
-const count = Object.keys(MODELS).length
-log(`updated ${configPath} - provider "${providerID}" with ${count} models`)
-if (args.includes('--default')) log(`default model: ${providerID}/${DEFAULT_MODEL}`)
+const count = Object.keys(config.provider?.[providerID]?.models ?? {}).length
+if (!args.includes('--remove')) log(`updated ${configPath} - provider "${providerID}" with ${count} models`)
+if (args.includes('--default') && config.model) log(`default model: ${config.model}`)
 if (args.includes('--remove')) warn(`provider "${providerID}" removed`)

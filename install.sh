@@ -564,11 +564,12 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
   say "  1) Update the code and restart (keeps the sign-in and the settings)"
   say "  2) Sign in again"
   say "  3) Change who can reach it (address, port, API key)"
-  say "  4) Diagnose a problem (signed out, blocked connection, not running...)"
-  say "  5) Start or restart the proxy"
-  say "  6) Stop the proxy (until you start it again, or the computer restarts)"
-  say "  7) Show the end of the log"
-  say "  8) Uninstall"
+  say "  4) Choose which models your apps see (all, long-context only, or one by one)"
+  say "  5) Diagnose a problem (signed out, blocked connection, not running...)"
+  say "  6) Start or restart the proxy"
+  say "  7) Stop the proxy (until you start it again, or the computer restarts)"
+  say "  8) Show the end of the log"
+  say "  9) Uninstall"
   say "  0) Quit"
   ask "Choose [1]: " 1
   case "$REPLY" in
@@ -577,11 +578,15 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     3) settle_settings ask; restart_service
        if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
        show_details; exit 0 ;;
-    4) run_doctor; say ""; show_details; exit 0 ;;
-    5) restart_service; exit 0 ;;
-    6) pause_service; exit 0 ;;
-    7) show_logs; exit 0 ;;
-    8) if yesno "Remove the proxy? [y/N] " n; then
+    4) node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty || exit 1
+       restart_service
+       if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
+       exit 0 ;;
+    5) run_doctor; say ""; show_details; exit 0 ;;
+    6) restart_service; exit 0 ;;
+    7) pause_service; exit 0 ;;
+    8) show_logs; exit 0 ;;
+    9) if yesno "Remove the proxy? [y/N] " n; then
          if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
          uninstall
        fi

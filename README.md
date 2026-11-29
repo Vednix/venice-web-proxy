@@ -147,6 +147,8 @@ wire_api = "chat"
 
 Most other models read only about 40k tokens (a long conversation gets cut from the start), so for long work stay with the first three. Every model, the measured limits and what "route" means: [docs/MODELS.md](docs/MODELS.md). `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash` are free on Pro in the website's model picker even though Venice's catalogue marks them as billed: watch your credit balance the first time.
 
+Too many models in your app's list? Menu → *Choose which models your apps see*: all of them (the default), only the ones that read long prompts, or a few you pick, for text and image models separately.
+
 Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IMAGES.md).
 
 ---

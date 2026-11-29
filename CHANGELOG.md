@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Choose which models your apps see.** `VENICE_WEB_MODELS` (text: `all`,
+  `long`, `none` or ids) and `VENICE_WEB_IMAGE_MODELS` (`all`, `none` or
+  ids) filter `/v1/models`, `/v1/images/models` and the OpenCode provider;
+  everything stays listed by default, and a hidden model still answers when
+  asked for by name. `src/choose-models.mjs` asks (all / only the models that
+  read 100k+ tokens / one by one) and writes the settings file; both
+  installer menus offer it and then restart the proxy and sync OpenCode.
+  A sync against a proxy on another machine takes that proxy's own list, and
+  a default model that was hidden moves to the first one still listed.
+
 - **Stop the proxy from the menu.** Both installer menus gain "Stop the
   proxy" next to "Start or restart the proxy". On Windows it stops the
   launcher loop before node, so nothing restarts it; on Linux it is a plain

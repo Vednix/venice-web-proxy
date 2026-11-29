@@ -83,9 +83,10 @@ function editControls(info) {
  * `VENICE_WEB_IMAGE_ROUTE`). On the agent route only the models the agent runs
  * (`agent: true`) are listed, with the controls that route takes.
  */
-export function imageModelCatalog(route = 'studio') {
+export function imageModelCatalog(route = 'studio', visible = null) {
+  const shown = (id) => !visible || visible.includes(id)
   const generation = Object.entries(IMAGE_MODELS)
-    .filter(([, info]) => route !== 'agent' || info.agent)
+    .filter(([id, info]) => (route !== 'agent' || info.agent) && shown(id))
     .map(([id, info]) => ({
       id,
       object: 'image_model',
@@ -95,7 +96,7 @@ export function imageModelCatalog(route = 'studio') {
       controls: route === 'agent' ? agentControls(info) : studioControls(info),
       ...(route !== 'agent' && info.steps?.fixed ? { fixed: { steps: info.steps.default } } : {}),
     }))
-  const edit = Object.entries(EDIT_MODELS).map(([id, info]) => ({
+  const edit = Object.entries(EDIT_MODELS).filter(([id]) => shown(id)).map(([id, info]) => ({
     id,
     object: 'image_edit_model',
     name: info.name,

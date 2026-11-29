@@ -16,6 +16,7 @@ import { apiKey, chatRoute, host, isLoopback, opencodeConfig, port, providerID, 
 import { log, warn } from './lib/log.mjs'
 import { loadSession, mintToken } from './lib/venice.mjs'
 import { configDrift, describeDrift, modelIds, routeFor } from './lib/models.mjs'
+import { visibleTextModels } from './lib/model-filter.mjs'
 
 const loginCmd = fileURLToPath(new URL('./login.mjs', import.meta.url))
 const syncCmd = fileURLToPath(new URL('./sync.mjs', import.meta.url))
@@ -31,7 +32,7 @@ function checkOpenCodeConfig() {
     if (!existsSync(opencodeConfig)) return
     const provider = JSON.parse(readFileSync(opencodeConfig, 'utf8')).provider?.[providerID]
     if (!provider) return
-    const drift = describeDrift(configDrift(provider.models, (id) => routeFor(id, chatRoute)))
+    const drift = describeDrift(configDrift(provider.models, (id) => routeFor(id, chatRoute), visibleTextModels(process.env, chatRoute)))
     if (drift) warn(`OpenCode config ${opencodeConfig} is out of date (${drift}) - run: node ${syncCmd}  (or venice-web-sync), then restart OpenCode`)
   } catch (error) {
     warn(`could not check ${opencodeConfig}:`, error.message)

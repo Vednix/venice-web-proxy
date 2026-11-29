@@ -19,6 +19,7 @@ import { curlTlsArgs, findCurl } from './lib/curl.mjs'
 import { MODELS, configDrift, describeDrift, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
 import { accountProblem, probeAccount } from './lib/venice.mjs'
+import { visibleTextModels } from './lib/model-filter.mjs'
 import { probe } from './preflight.mjs'
 
 const args = process.argv.slice(2)
@@ -42,6 +43,14 @@ export function accountAdvice(state, platform = process.platform, installDir = r
       return 'Cloudflare refuses this internet connection; see "Is my connection blocked?" in the README'
     default:
       return 'could not reach venice.ai: check the internet connection, or try again in a few minutes (Venice may be down)'
+  }
+}
+
+const isLocalBase = (url) => {
+  try {
+    return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(new URL(url).hostname)
+  } catch {
+    return true
   }
 }
 
@@ -139,7 +148,7 @@ async function main() {
   if (!configured) info(`OpenCode is not set up for the proxy (${configPath}); only needed if you use OpenCode: node src/sync.mjs`)
   else {
     check(true, `OpenCode provider "${providerID}"`, `${Object.keys(configured.models ?? {}).length} models`)
-    const drift = describeDrift(configDrift(configured.models, (id) => routeFor(id, chatRoute)))
+    const drift = describeDrift(configDrift(configured.models, (id) => routeFor(id, chatRoute), isLocalBase(configured.options?.baseURL) ? visibleTextModels(process.env, chatRoute) : null))
     check(!drift, 'OpenCode provider matches this version', drift, 'node src/sync.mjs (or doctor --fix)')
   }
 

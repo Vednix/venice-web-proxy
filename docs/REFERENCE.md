@@ -38,7 +38,8 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
 | `node src/login.mjs --window [edge\|chrome\|brave\|chromium]` | open a separate browser window with a temporary profile, sign in there; cookie and user agent are taken from it (any OS with a desktop; `VENICE_WEB_BROWSER` names another Chromium browser) |
 | `node src/login.mjs --list-browsers` | the browsers `--window` can use, as JSON |
-| `node src/sync.mjs` | add/update the OpenCode provider |
+| `node src/choose-models.mjs` | choose which models the apps see (asks; or `--text all\|long\|none\|ids`, `--images all\|none\|ids`, `--list`); writes `VENICE_WEB_MODELS` / `VENICE_WEB_IMAGE_MODELS` into the settings file. Restart the proxy and sync afterwards (the installer menus do) |
+| `node src/sync.mjs` | add/update the OpenCode provider (only the listed models; for a proxy on another machine, the ones it lists) |
 | `node src/sync.mjs --default` | also set `model` and `small_model` |
 | `node src/sync.mjs --remove` | remove the provider again |
 | `node src/sync.mjs --base-url <url>` | point OpenCode at a proxy on another machine (kept by later syncs) |
@@ -70,6 +71,8 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_TIMEOUT` | `900000` | per-request upstream timeout (ms) |
 | `VENICE_WEB_JUDGE` | on | `0` turns off the judge that checks whether a turn may end |
 | `VENICE_WEB_JUDGE_MODEL` | `deepseek-v4-1-flash-uncensored` | model for the judge (empty: the request's own model) |
+| `VENICE_WEB_MODELS` | `all` | text models listed in `/v1/models` and written by the sync: `all`, `long` (the ones that read 100k+ tokens), `none`, or ids separated by commas (`long` may be one of them); hidden models still answer when asked for by name |
+| `VENICE_WEB_IMAGE_MODELS` | `all` | image models (generation and editing) listed in `/v1/images/models`: `all`, `none`, or ids |
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
 | `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
 | `VENICE_WEB_JUDGE_TIMEOUT` | `45000` | judge timeout (ms); a late judge keeps the reply |

@@ -172,15 +172,18 @@ export function openCodeModel(model, route) {
  * would write now, with `routeOf(id)` the route the proxy uses for `id`.
  * Pure. An OpenCode config written by an older version keeps old ids, misses
  * new models and advertises old limits until the sync runs again; the proxy
- * and the doctor use this to say so.
- * @returns {{missing: string[], removed: string[], changed: string[]}}
+ * and the doctor use this to say so. `visible` is the ids the user chose to
+ * list (VENICE_WEB_MODELS, `model-filter.mjs`); null means all.
+ * @returns {{missing: string[], removed: string[], changed: string[], hidden: string[]}}
  */
-export function configDrift(configured = {}, routeOf = (id) => routeFor(id)) {
+export function configDrift(configured = {}, routeOf = (id) => routeFor(id), visible = null) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+  const shown = (id) => !visible || visible.includes(id)
   const missing = []
   const changed = []
   for (const [id, model] of Object.entries(MODELS)) {
     const entry = configured[id]
+    if (!shown(id)) continue
     if (!entry) missing.push(id)
     else {
       const want = openCodeModel(model, routeOf(id))
@@ -188,12 +191,14 @@ export function configDrift(configured = {}, routeOf = (id) => routeFor(id)) {
     }
   }
   const removed = Object.keys(configured).filter((id) => !MODELS[id])
-  return { missing, removed, changed }
+  const hidden = Object.keys(configured).filter((id) => MODELS[id] && !shown(id))
+  return { missing, removed, changed, hidden }
 }
 
 /** One line for a drift, or null when the config is current. */
-export function describeDrift({ missing, removed, changed }) {
+export function describeDrift({ missing, removed, changed, hidden = [] }) {
   const parts = []
+  if (hidden.length) parts.push(`${hidden.length} model(s) you hid still listed`)
   if (missing.length) parts.push(`${missing.length} new model(s) missing`)
   if (removed.length) parts.push(`${removed.length} old id(s) still listed (${removed.slice(0, 3).join(', ')}${removed.length > 3 ? ', …' : ''})`)
   if (changed.length) parts.push(`${changed.length} model(s) with outdated limits or input types`)

@@ -22,7 +22,8 @@
     "venice-web-login": "./src/login.mjs",
     "venice-web-sync": "./src/sync.mjs",
     "venice-web-doctor": "./src/doctor.mjs",
-    "venice-web-preflight": "./src/preflight.mjs"
+    "venice-web-preflight": "./src/preflight.mjs",
+    "venice-web-models": "./src/choose-models.mjs"
   },
   "files": [
     "src",

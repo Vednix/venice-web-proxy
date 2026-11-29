@@ -1,0 +1,159 @@
+/**
+ * Which models are listed: VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS, the
+ * settings file writer, /v1/models, /v1/images/models and the OpenCode sync.
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { updateEnvText } from '../src/lib/env.mjs'
+import { imageModelCatalog } from '../src/lib/image-catalog.mjs'
+import { LONG_CONTEXT_TOKENS, longContextModels, parseNumbers, parseSelection, readsTokens, selectionValue, visibleImageModels, visibleTextModels } from '../src/lib/model-filter.mjs'
+import { MODELS } from '../src/lib/models.mjs'
+import { modelList } from '../src/lib/server.mjs'
+
+const syncScript = fileURLToPath(new URL('../src/sync.mjs', import.meta.url))
+const all = Object.keys(MODELS)
+
+test('long: the models that really read a long prompt', () => {
+  const long = longContextModels()
+  assert.ok(long.includes('deepseek-v4-1-flash') && long.includes('z-ai-glm-5-3-flash') && long.includes('deepseek-v4-1-flash-uncensored'))
+  assert.ok(!long.includes('qwen3-vl-235b-a22b'), 'reads ~40k')
+  for (const id of long) assert.ok(readsTokens(id) >= LONG_CONTEXT_TOKENS)
+  // forced onto the classic route, DeepSeek Uncensored reads only ~35k
+  assert.ok(!longContextModels('classic').includes('deepseek-v4-1-flash-uncensored'))
+})
+
+test('parseSelection: all, none, long, ids, mixed, unknown', () => {
+  const long = longContextModels()
+  assert.deepEqual(parseSelection('', all), { ids: null, unknown: [] })
+  assert.deepEqual(parseSelection('ALL', all), { ids: null, unknown: [] })
+  assert.deepEqual(parseSelection('none', all).ids, [])
+  assert.deepEqual(parseSelection('long', all, { long }).ids, long)
+  const mixed = parseSelection('long, qwen3-vl-235b-a22b nope', all, { long })
+  assert.deepEqual(mixed.ids, all.filter((id) => long.includes(id) || id === 'qwen3-vl-235b-a22b'))
+  assert.deepEqual(mixed.unknown, ['nope'])
+})
+
+test('selectionValue and parseNumbers', () => {
+  const long = longContextModels()
+  assert.equal(selectionValue(all, all, { long }), 'all')
+  assert.equal(selectionValue([], all, { long }), 'none')
+  assert.equal(selectionValue([...long].reverse(), all, { long }), 'long')
+  assert.equal(selectionValue(['qwen3-vl-235b-a22b', 'deepseek-v4-1-flash'], all, { long }), 'deepseek-v4-1-flash,qwen3-vl-235b-a22b')
+  assert.deepEqual(parseNumbers('3, 1-2  5', 5), [0, 1, 2, 4])
+  assert.equal(parseNumbers('0', 5), null)
+  assert.equal(parseNumbers('6', 5), null)
+  assert.equal(parseNumbers('a', 5), null)
+})
+
+test('/v1/models and /v1/images/models list only the chosen models', () => {
+  assert.equal(modelList({}).data.length, all.length)
+  assert.deepEqual(modelList({ VENICE_WEB_MODELS: 'deepseek-v4-1-flash,z-ai-glm-5-3-flash' }).data.map((m) => m.id), ['deepseek-v4-1-flash', 'z-ai-glm-5-3-flash'])
+  assert.equal(modelList({ VENICE_WEB_MODELS: 'none' }).data.length, 0)
+  const images = imageModelCatalog('studio', visibleImageModels({ VENICE_WEB_IMAGE_MODELS: 'z-image-turbo,firered-image-edit' }))
+  assert.deepEqual(images.generation.data.map((m) => m.id), ['z-image-turbo'])
+  assert.deepEqual(images.edit.data.map((m) => m.id), ['firered-image-edit'])
+  assert.equal(imageModelCatalog('studio', visibleImageModels({ VENICE_WEB_IMAGE_MODELS: 'none' })).generation.data.length, 0)
+  assert.equal(visibleTextModels({ VENICE_WEB_MODELS: 'long' }).length, longContextModels().length)
+})
+
+test('updateEnvText: replaces in place, appends, removes, keeps the rest', () => {
+  const text = '# settings\nVENICE_WEB_HOST=127.0.0.1\nVENICE_WEB_MODELS=all\nVENICE_WEB_MODELS=dup\n'
+  assert.equal(
+    updateEnvText(text, { VENICE_WEB_MODELS: 'long', VENICE_WEB_IMAGE_MODELS: 'none', VENICE_WEB_PORT: null }),
+    '# settings\nVENICE_WEB_HOST=127.0.0.1\nVENICE_WEB_MODELS=long\nVENICE_WEB_IMAGE_MODELS=none\n',
+  )
+  assert.equal(updateEnvText('', { VENICE_WEB_MODELS: 'none' }), 'VENICE_WEB_MODELS=none\n')
+})
+
+function runSync(env, ...args) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'venice-filter-'))
+  const file = path.join(dir, 'opencode.json')
+  writeFileSync(file, '{}')
+  const childEnv = { ...process.env, VENICE_WEB_ENV_FILE: '', ...env }
+  for (const key of ['VENICE_WEB_PORT', 'VENICE_WEB_CHAT_ROUTE', 'VENICE_WEB_API_KEY', 'VENICE_WEB_API_KEY_FILE']) delete childEnv[key]
+  if (!('VENICE_WEB_MODELS' in env)) delete childEnv.VENICE_WEB_MODELS
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [syncScript, '--config', file, ...args], { env: childEnv })
+    let output = ''
+    child.stdout.on('data', (data) => (output += data))
+    child.stderr.on('data', (data) => (output += data))
+    child.on('error', reject)
+    child.on('exit', (code) => {
+      try {
+        assert.equal(code, 0, output)
+        resolve(JSON.parse(readFileSync(file, 'utf8')))
+      } catch (error) {
+        reject(error)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+  })
+}
+
+test('sync: writes only the chosen models; a hidden default moves to a listed one', async () => {
+  const long = await runSync({ VENICE_WEB_MODELS: 'long' }, '--default')
+  assert.deepEqual(Object.keys(long.provider['venice-web'].models), longContextModels())
+  assert.equal(long.model, 'venice-web/deepseek-v4-1-flash-uncensored')
+  const one = await runSync({ VENICE_WEB_MODELS: 'qwen3-vl-235b-a22b' }, '--default')
+  assert.deepEqual(Object.keys(one.provider['venice-web'].models), ['qwen3-vl-235b-a22b'])
+  assert.equal(one.model, 'venice-web/qwen3-vl-235b-a22b')
+  assert.equal(one.small_model, 'venice-web/qwen3-vl-235b-a22b')
+})
+
+test('sync: a proxy on another machine decides with its own /v1/models', async (t) => {
+  let seenKey
+  const server = http.createServer((req, res) => {
+    seenKey = req.headers.authorization
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ object: 'list', data: [{ id: 'deepseek-v4-1-flash' }, { id: 'gone-model' }] }))
+  })
+  // 127.0.0.2 is loopback on Linux but not "this machine's proxy" to the sync
+  try {
+    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.2', resolve))
+  } catch {
+    return t.skip('127.0.0.2 is not available here')
+  }
+  t.after(() => server.close())
+  // made per run: a fixed key literal reads as a leaked secret to scanners
+  const key = `test-${randomUUID()}`
+  const written = await runSync({}, '--base-url', `http://127.0.0.2:${server.address().port}/v1`, '--api-key', key)
+  assert.deepEqual(Object.keys(written.provider['venice-web'].models), ['deepseek-v4-1-flash'])
+  assert.equal(seenKey, `Bearer ${key}`)
+})
+
+test('choose-models: answers on stdin write the settings file', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'venice-choose-'))
+  try {
+    const script = fileURLToPath(new URL('../src/choose-models.mjs', import.meta.url))
+    const env = { ...process.env, VENICE_WEB_CONFIG_DIR: dir }
+    delete env.VENICE_WEB_ENV_FILE
+    delete env.VENICE_WEB_MODELS
+    delete env.VENICE_WEB_IMAGE_MODELS
+    const run = (input, ...args) =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, [script, ...args], { env })
+        let output = ''
+        child.stdout.on('data', (data) => (output += data))
+        child.stderr.on('data', (data) => (output += data))
+        child.on('exit', (code) => resolve({ code, output }))
+        child.stdin.end(input)
+      })
+    assert.equal((await run('2\n3\n1,8\n')).code, 0)
+    assert.equal(readFileSync(path.join(dir, 'env'), 'utf8'), 'VENICE_WEB_MODELS=long\nVENICE_WEB_IMAGE_MODELS=z-image-turbo,firered-image-edit\n')
+    assert.equal((await run('', '--text', 'all', '--images', 'all')).code, 0)
+    assert.equal(readFileSync(path.join(dir, 'env'), 'utf8'), '', 'all is the default: no lines')
+    const bad = await run('', '--text', 'nope')
+    assert.equal(bad.code, 1)
+    assert.match(bad.output, /unknown model\(s\): nope/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

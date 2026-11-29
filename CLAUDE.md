@@ -15,10 +15,12 @@ src/preflight.mjs             Cloudflare check: can this machine reach the infer
 src/lib/env.mjs               settings file `<config dir>/env` (VENICE_WEB_* lines); load-env.mjs loads it, first import of every entry point
 src/proxy.mjs                 HTTP server entry point
 src/login.mjs                 browser-cookie login CLI
-src/sync.mjs                  writes the OpenCode provider into opencode.json
+src/sync.mjs                  writes the OpenCode provider into opencode.json (only the listed models)
+src/choose-models.mjs         which models the apps see: writes VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS into the settings file
 src/doctor.mjs                diagnostics
 src/lib/config.mjs            paths, endpoints, tunables (all env-overridable)
 src/lib/models.mjs            free web model catalogue
+src/lib/model-filter.mjs      VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS: which models /v1/models, /v1/images/models and the sync list (pure)
 src/lib/venice.mjs            session file, Clerk JWT, attestation, upstream fetch
 src/lib/classic.mjs           classic chat route: request conversion, line-stream reader, document helpers (pure)
 src/lib/curl.mjs              curl transport for the inference host (Cloudflare blocks Node's fetch there)
@@ -45,6 +47,7 @@ test/classic.test.mjs         classic route: routes per model, request conversio
 test/files.test.mjs           document input: file parts -> input_file, accepted types, 400s, OpenCode pdf modality
 test/preflight.test.mjs       Cloudflare preflight: verdicts, curl arguments, real curl against a local HTTPS server
 test/env.test.mjs             settings file parsing/loading, cookie parsing
+test/model-filter.test.mjs    model selection: parsing, lists, settings file writer, sync (local and a remote proxy's /v1/models)
 test/server-loop.test.mjs     Venice tool-loop detection in collectStream (fake SSE)
 test/sync.test.mjs            OpenCode config drift, stale-config hints, sync output, base URL and API key
 test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / x-api-key, /health without the account

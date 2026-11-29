@@ -725,13 +725,14 @@ function Show-Menu {
   Option '1' 'Show how to connect your apps'
   Option '2' 'Sign in again'
   Option '3' 'Change who can use it' '(this computer / other devices, port, API key)'
-  Option '4' 'Update to the latest version' '(keeps the sign-in and the settings)'
-  Option '5' 'Start or restart the proxy'
-  Option '6' 'Stop the proxy' '(until you start it again or sign in to Windows with autostart on)'
-  if ($autostart) { Option '7' 'Stop starting it with Windows' } else { Option '7' 'Start it by itself when I sign in to Windows' }
-  Option '8' 'Show the end of the log'
-  Option '9' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '10' 'Uninstall'
+  Option '4' 'Choose which models your apps see' '(all, long-context only, or one by one)'
+  Option '5' 'Update to the latest version' '(keeps the sign-in and the settings)'
+  Option '6' 'Start or restart the proxy'
+  Option '7' 'Stop the proxy' '(until you start it again or sign in to Windows with autostart on)'
+  if ($autostart) { Option '8' 'Stop starting it with Windows' } else { Option '8' 'Start it by itself when I sign in to Windows' }
+  Option '9' 'Show the end of the log'
+  Option '10' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
+  Option '11' 'Uninstall'
   Option '0' 'Quit'
   switch (Ask 'Choose' '1') {
     '1' { Show-Details }
@@ -741,19 +742,27 @@ function Show-Menu {
       if (-not (Test-Loopback $script:HostValue)) { Add-FirewallRule }
       Invoke-Sync; Restart-Proxy; Show-Details
     }
-    '4' { Install-All $false $false }
-    '5' { Restart-Proxy }
-    '6' {
-      if ($running -or (Get-ProxyProcesses)) { Stop-Proxy; Ok 'the proxy is stopped; your apps get no answer until you start it again (5)' }
+    '4' {
+      # straight to the console: it asks questions, and the menu's own output
+      # is piped, which would hold back a prompt that has no line break yet
+      Write-Host ''
+      $chooserPath = Join-Path $InstallDir 'src\choose-models.mjs'
+      $chooser = Start-Process -FilePath $script:NodeExe -ArgumentList @("`"$chooserPath`"") -NoNewWindow -Wait -PassThru
+      if ($chooser.ExitCode -ne 1) { Invoke-Sync; Restart-Proxy }
+    }
+    '5' { Install-All $false $false }
+    '6' { Restart-Proxy }
+    '7' {
+      if ($running -or (Get-ProxyProcesses)) { Stop-Proxy; Ok 'the proxy is stopped; your apps get no answer until you pick "Start or restart the proxy"' }
       else { Dim 'the proxy was not running' }
     }
-    '7' {
+    '8' {
       if ($autostart) { Disable-Autostart; Ok 'it no longer starts with Windows (it keeps running until you sign out)' }
       else { Register-Autostart; Ok 'it starts by itself when you sign in to Windows' }
     }
-    '8' { Show-Log }
-    '9' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
-    '10' {
+    '9' { Show-Log }
+    '10' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '11' {
       $removeData = Confirm-Uninstall
       if ($null -ne $removeData) {
         Remove-Proxy $removeData
