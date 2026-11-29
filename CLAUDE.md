@@ -46,6 +46,7 @@ test/curl.test.mjs            curl transport: helpers, TLS flags, and real curl 
 test/imagegen.test.mjs        image generation/editing: validation, instructions, event reader
 test/blank-image.test.mjs      black picture detection on generated PNGs
 test/mcp.test.mjs              MCP handling and the image MCP server against a fake proxy
+test/skill-venice.test.mjs     the Codex skill's script against a fake proxy (skipped without python)
 test/studio.test.mjs          Studio image route: option parsing, request body, headers
 test/image-catalog.test.mjs   /v1/images/models: catalogue vs validation, Studio and agent modes, /v1/models contract
 test/images.test.mjs          image input: data URLs, which images are sent, placement, multipart encoding
@@ -68,6 +69,7 @@ docs/REFERENCE.md             how it works, commands, settings, security, limita
 docs/ORCHESTRATOR.md          the opencode-orchestrator skill
 docs/PROTOCOL.md              upstream protocol + why tools are emulated + measurements
 docs/TROUBLESHOOTING.md       user-facing problem solving
+skills/venice/                Codex skill: pictures through the proxy (Python stdlib script, optional, not part of the proxy)
 skills/opencode-orchestrator/ Claude Code skill: Claude orchestrates `opencode run` workers (generic, no machine-specific data)
 packaging/                    launchd plist / systemd unit templates venice-web-proxy.* (__NODE__ __PROXY__ __LOG__)
 ```

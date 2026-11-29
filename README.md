@@ -104,7 +104,7 @@ Every app needs two values, which the installer shows at the end (and the menu s
 | **OpenCode** (same computer) | The installer adds the `venice-web` provider; restart OpenCode and pick `venice-web/deepseek-v4-1-flash-uncensored`. |
 | **OpenCode** (another computer) | Run the command for that computer from [OpenCode on another computer](#opencode-on-another-computer). |
 | **Codex** | See [Codex](#codex) below. |
-| **Pictures in OpenCode / Codex** | OpenCode gets the image tools (`generate_image`, `edit_image`) with the provider; for Codex see [docs/IMAGES.md](docs/IMAGES.md#image-generation-and-editing). |
+| **Pictures in OpenCode / Codex** | OpenCode gets the image tools (`generate_image`, `edit_image`) with the provider. For Codex, copy the [`skills/venice`](skills/venice) skill into `~/.codex/skills` and ask it to "use Venice" for a picture (or use the image tools, see [docs/IMAGES.md](docs/IMAGES.md#image-generation-and-editing)). |
 | **Anything else** | Any OpenAI client or library: `base_url` = the base URL, `api_key` = the key. |
 
 ### OpenCode on another computer

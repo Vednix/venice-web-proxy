@@ -1,0 +1,4 @@
+interface:
+  display_name: "Venice Web Proxy"
+  short_description: "Generate and edit images through a Venice Web proxy"
+  default_prompt: "Use $venice to generate an image through my Venice Web proxy, save it in this project and show it here."

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **A Codex skill for pictures (`skills/venice`).** Ask Codex to "use
+  Venice": its Python script (standard library only) generates or edits
+  through the proxy, saves every picture (`--n 1-4`) in
+  `generated-images/` or `--output`, prints the paths, seeds and Markdown
+  image lines, and the skill has Codex show them in the chat
+  (`view_image`). A refusal comes back as a plain message; the skill never
+  rewords a prompt to get past Venice's filter. `VENICE_PROXY_URL` skips
+  the saved configuration. `test/skill-venice.test.mjs` runs the script
+  against a fake proxy.
+
 - **Pictures in OpenCode and Codex without a skill.** `src/mcp-images.mjs`
   is a dependency-free MCP server (stdio) with `generate_image`,
   `edit_image` and `list_image_models`; pictures are saved in the project
