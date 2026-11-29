@@ -7,9 +7,10 @@
   commands), the judge's reason and image prompts. They now show only
   lengths (`<- tools: exec(52 characters)`, `text: [532 characters]`).
   `VENICE_WEB_LOG_CONTENT=1` brings the quotes back for troubleshooting.
-  In both menus, option 9 is now *Logs*: it shows the log, then offers to
-  enable message logging, disable logging, or delete the log files (`src/log-settings.mjs`), and warns when older lines
-  still hold conversation text. The proxy says at start-up which mode it
+  In both menus, option 9 is now *Logs*: it shows the log, then offers
+  to enable message logging, disable logging, or delete the log files
+  (`src/log-settings.mjs`), and warns when older lines still hold
+  conversation text. The proxy says at start-up which mode it
   is in, and warns while `VENICE_WEB_DEBUG` writes full replies.
   `VENICE_WEB_LOG=off` (menu: *Logs* → *Disable logging*) makes
   the proxy write no log at all; turning it off offers to delete the
