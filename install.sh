@@ -893,7 +893,12 @@ show_logs() {
   section "The end of the log"
   note "$LOG_FILE"
   say ""
-  if [ -f "$LOG_FILE" ]; then tail -n 40 "$LOG_FILE" | sed 's/^/   /'; else note "no log yet"; fi
+  if [ -f "$LOG_FILE" ]; then
+    # the time dimmed (date dropped), problems in colour
+    tail -n 40 "$LOG_FILE" | sed -E \
+      -e "/[Ee]rror|[Ff]ailed|refused|blocked/s/^([0-9TZ:.-]+Z )?(.*)\$/\1$C_RED\2$C_OFF/" \
+      -e "s/^[0-9-]+T([0-9:]{8})[0-9.]*Z /$C_DIM\1$C_OFF /" -e 's/^/   /'
+  else note "no log yet"; fi
 }
 
 run_doctor() {

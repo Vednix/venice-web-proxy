@@ -527,7 +527,16 @@ function Show-Log {
   Section 'The end of the log'
   Dim $LogFile
   Write-Host ''
-  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 -Encoding UTF8 | ForEach-Object { Write-Host "   $_" -ForegroundColor Gray } }
+  if (Test-Path $LogFile) {
+    # the time dimmed, problems in colour
+    Get-Content $LogFile -Tail 40 -Encoding UTF8 | ForEach-Object {
+      $line = [string]$_
+      $color = if ($line -match '(?i)\b(error|failed|refused|blocked)\b') { 'Red' } elseif ($line -match '(?i)\b(warn|warning|retry|retrying)\b|~ ') { 'Yellow' } else { 'Gray' }
+      if ($line -match '^(\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(.*)$') {
+        Write-Host "   $($Matches[1].Substring(11, 8)) " -ForegroundColor DarkGray -NoNewline; Write-Host $Matches[2] -ForegroundColor $color
+      } else { Write-Host "   $line" -ForegroundColor $color }
+    }
+  }
   else { Dim 'no log yet' }
 }
 
@@ -655,6 +664,8 @@ function Get-Source {
   $script:TempDir = $temp
   $zip = Join-Path $temp 'code.zip'
   Dim 'downloading the latest version...'
+  # set by hand for a test: say so, or a forgotten variable installs an old copy silently
+  if ($env:VENICE_WEB_REPO_ZIP) { Warn "downloading VENICE_WEB_REPO_ZIP=$($env:VENICE_WEB_REPO_ZIP) (remove it with: Remove-Item Env:VENICE_WEB_REPO_ZIP)" }
   $url = if ($env:VENICE_WEB_REPO_ZIP) { $env:VENICE_WEB_REPO_ZIP } else { "https://github.com/$RepoSlug/archive/refs/heads/$($script:RepoBranch).zip" }
   $script:SourceCommit = $null
   if (-not $env:VENICE_WEB_REPO_ZIP) {
