@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **The menu says when an update is out, and is grouped.** The installers
+  record the commit they installed (`.version` in the program folder; the
+  Windows installer now downloads that exact commit), and the menu asks
+  GitHub for the newest one when it opens: "[?] a new version is
+  available" in yellow, on the status lines and next to *Update*. Options
+  are grouped (Use it, Settings, Problems, Maintenance), and the autostart
+  option says what it does: "Start it automatically at boot" (Windows:
+  "when I sign in to Windows"). An install from a test branch
+  (`VENICE_WEB_BRANCH`, now also on Windows) keeps following that branch,
+  or main once the branch is gone.
+
 - **The same menu on every system.** Windows and macOS/Linux now list the
   same ten options in the same order: connect your apps, sign in again,
   who can use it, models, *Start, restart or stop the proxy* (one option

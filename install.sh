@@ -344,9 +344,9 @@ settle_autostart() {
   AUTOSTART=1
   if [ "$TTY" = 1 ]; then
     say ""
-    say "  The proxy can start by itself, in the background, every time this computer"
-    say "  starts (on a desktop: when you log in). You can change this later in the menu."
-    yesno "  Start it by itself? [Y/n] " y || AUTOSTART=0
+    say "  The proxy can start automatically, in the background, every time this computer"
+    say "  boots (on a desktop: when you log in). You can change it later in the menu."
+    yesno "  Start it automatically at boot? [Y/n] " y || AUTOSTART=0
   fi
 }
 service_running() { # this service, not just something on the port
@@ -698,6 +698,51 @@ show_details() {
   note "Manage it (sign in, models, update, diagnose, uninstall): $(menu_command)"
 }
 
+# ------------------------------------------------------------------- updates
+
+VERSION_FILE="$INSTALL_DIR/.version" # "<commit> <branch>" of the installed code
+
+repo_slug() { printf '%s\n' "$REPO_URL" | sed -n 's#^https://github\.com/\([^/]*/[^/]*\)$#\1#p' | sed 's/\.git$//'; }
+
+installed_commit() { [ -f "$VERSION_FILE" ] && sed -n '1s/^\([0-9a-f]\{40\}\).*/\1/p' "$VERSION_FILE"; }
+installed_branch() { [ -f "$VERSION_FILE" ] && sed -n '1s/^[0-9a-f]\{40\} \([^ ]*\).*/\1/p' "$VERSION_FILE"; }
+
+# The newest commit of the branch on GitHub (empty when unknown: offline, rate
+# limited, not a GitHub URL). A test branch that is gone falls back to main.
+latest_commit() {
+  slug=$(repo_slug)
+  [ -n "$slug" ] || return 0
+  body=$(mktemp)
+  for branch in "${REPO_BRANCH:-main}" main; do
+    code=$(curl -sS --max-time 4 -A venice-web-proxy-installer -o "$body" -w '%{http_code}' "https://api.github.com/repos/$slug/branches/$branch" 2>/dev/null || true)
+    if [ "$code" = 200 ]; then
+      sha=$(grep -o '"sha": *"[0-9a-f]\{40\}"' "$body" | head -n 1 | grep -o '[0-9a-f]\{40\}' || true)
+      [ -z "$sha" ] || { REPO_BRANCH=$branch; echo "$sha"; }
+      break
+    fi
+    [ "$code" = 404 ] || break
+  done
+  rm -f "$body"
+}
+
+# available | current | norecord (installed before versions were recorded) | unknown
+update_state() {
+  installed=$(installed_commit || true)
+  [ -n "$installed" ] || { echo norecord; return 0; }
+  latest=$(latest_commit)
+  if [ -z "$latest" ]; then echo unknown
+  elif [ "$latest" = "$installed" ]; then echo current
+  else echo available; fi
+}
+
+write_version() { # after the code is copied: the commit it came from, when known
+  if [ -n "${CLONE_DIR:-}" ] && [ "$SOURCE_DIR" = "$CLONE_DIR" ] && sha=$(git -C "$CLONE_DIR" rev-parse HEAD 2>/dev/null); then
+    printf '%s %s\n' "$sha" "$(git -C "$CLONE_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)" >"$VERSION_FILE"
+  else
+    rm -f "$VERSION_FILE"
+  fi
+}
+
 # ------------------------------------------------------------------- menu command
 
 COMMAND_MARK="# opens the Venice Web Proxy menu (written by install.sh)"
@@ -833,6 +878,8 @@ run_doctor() {
 }
 
 [ "$ACTION" = connect ] || migrate_old_names
+# an install keeps following the branch it came from (a test branch, say)
+if [ -z "$REPO_BRANCH" ] && [ "$ACTION" != connect ]; then REPO_BRANCH=$(installed_branch || true); [ "$REPO_BRANCH" != main ] || REPO_BRANCH=""; fi
 
 case "$ACTION" in
   uninstall) uninstall; exit 0 ;;
@@ -921,8 +968,16 @@ menu_status() {
   row Account "${account:-${C_YELLOW}not signed in${C_OFF}}"
   row Address "$address:$port"
   if HOST=$address wait_once "$port"; then row Running "${C_GREEN}yes${C_OFF}"; else row Running "${C_YELLOW}no${C_OFF}"; fi
-  if autostart_on; then row Autostart "${C_GREEN}yes${C_OFF}"; else row Autostart "${C_YELLOW}no${C_OFF}"; fi
+  if autostart_on; then row "At boot" "${C_GREEN}starts automatically${C_OFF}"; else row "At boot" "${C_YELLOW}does not start${C_OFF}"; fi
+  case "$UPDATE_STATE" in
+    current) row Version "${C_GREEN}up to date${C_OFF}" ;;
+    available) row Version "${C_YELLOW}[?] a new version is available: pick 9 to update${C_OFF}" ;;
+    norecord) row Version "${C_DIM}unknown (update once and the menu tells you when a new version is out)${C_OFF}" ;;
+    *) row Version "${C_DIM}could not check for updates (no answer from GitHub)${C_OFF}" ;;
+  esac
 }
+
+section() { printf '\n   %s%s%s\n' "$C_CYAN" "$1" "$C_OFF"; }
 
 # Start, restart or stop, depending on whether it runs. Returns 1 for "Back".
 control_proxy() {
@@ -965,44 +1020,53 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     if wait_for_proxy && service_running; then ok "the proxy is running again as $LABEL"; fi
   fi
   command_file >/dev/null || install_command
+  UPDATE_STATE=$(update_state) # once, not at every return to the menu
   while :; do
     banner
     say "   installed in $INSTALL_DIR"
     menu_status
+    section "Use it"
+    say "    1) Show how to connect your apps"
+    say "    2) Start, restart or stop the proxy"
+    say "    3) Sign in again"
+    section "Settings"
+    say "    4) Change who can use it (this computer / other devices, port, API key)"
+    say "    5) Choose which models your apps see (all, long-context only, or one by one)"
+    if autostart_on; then say "    6) Stop starting it at boot"; else say "    6) Start it automatically at boot"; fi
+    section "Problems"
+    say "    7) Diagnose a problem (signed out, blocked connection, not running...)"
+    say "    8) Show the end of the log"
+    section "Maintenance"
+    if [ "$UPDATE_STATE" = available ]; then
+      printf '    %s9) Update to the latest version  [?] a new version is available%s\n' "$C_YELLOW" "$C_OFF"
+    else
+      say "    9) Update to the latest version (keeps the sign-in and the settings)"
+    fi
+    say "   10) Uninstall"
     say ""
-    say "  1) Show how to connect your apps"
-    say "  2) Sign in again"
-    say "  3) Change who can use it (this computer / other devices, port, API key)"
-    say "  4) Choose which models your apps see (all, long-context only, or one by one)"
-    say "  5) Start, restart or stop the proxy"
-    if autostart_on; then say "  6) Stop starting it by itself"; else say "  6) Start it by itself when the computer starts"; fi
-    say "  7) Update to the latest version (keeps the sign-in and the settings)"
-    say "  8) Show the end of the log"
-    say "  9) Diagnose a problem (signed out, blocked connection, not running...)"
-    say "  10) Uninstall"
-    say "  0) Quit"
+    say "    0) Quit"
     ask "Choose [1]: " 1
     case "$REPLY" in
       1) show_details ;;
-      2) if sign_in force; then restart_checked; ok "signed in as $(signed_in_as)"; else warn "not signed in"; fi ;;
-      3) settle_settings ask; restart_checked
+      2) control_proxy || continue ;;
+      3) if sign_in force; then restart_checked; ok "signed in as $(signed_in_as)"; else warn "not signed in"; fi ;;
+      4) settle_settings ask; restart_checked
          if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
          show_details ;;
-      4) if node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty; then
+      5) if node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty; then
            restart_checked
            if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
          fi ;;
-      5) control_proxy || continue ;;
       6) if autostart_on; then
-           set_autostart 0 && ok "it no longer starts by itself (it keeps running until you stop it or the computer restarts)"
+           set_autostart 0 && ok "it no longer starts at boot (it keeps running until you stop it or the computer restarts)"
          else
-           set_autostart 1 && ok "it starts by itself when the computer starts"
+           set_autostart 1 && ok "it starts automatically at boot"
          fi ;;
-      7) MODE=update
+      7) run_doctor || true; show_details ;;
+      8) show_logs || true ;;
+      9) MODE=update
          step 1/6 "Node.js and curl"; ok "Node.js $NODE_MAJOR, curl"
          break ;;
-      8) show_logs || true ;;
-      9) run_doctor || true; show_details ;;
       10) if yesno "Remove the proxy? [y/N] " n; then
            if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
            uninstall
@@ -1029,7 +1093,10 @@ else
   trap 'rm -rf "$CLONE_DIR"' EXIT
   step 2/6 "Download"
   note "downloading $REPO_URL${REPO_BRANCH:+ (branch $REPO_BRANCH)} ..."
-  git clone --depth 1 ${REPO_BRANCH:+-b "$REPO_BRANCH"} "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1 || die "could not clone $REPO_URL"
+  if ! git clone --depth 1 ${REPO_BRANCH:+-b "$REPO_BRANCH"} "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1; then
+    # a test branch that was merged and deleted: the default branch
+    [ -n "$REPO_BRANCH" ] && rm -rf "$CLONE_DIR" && mkdir -p "$CLONE_DIR" && git clone --depth 1 "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1 || die "could not clone $REPO_URL"
+  fi
   ok "downloaded the latest version"
   SOURCE_DIR=$CLONE_DIR
 fi
@@ -1066,6 +1133,7 @@ for item in src packaging docs package.json README.md CLAUDE.md LICENSE install.
   rm -rf "${INSTALL_DIR:?}/$item"
   cp -R "$SOURCE_DIR/$item" "$INSTALL_DIR/$item"
 done
+write_version
 ok "installed in $INSTALL_DIR"
 install_command
 

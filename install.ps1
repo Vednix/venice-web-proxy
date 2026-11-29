@@ -46,7 +46,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with the progress bar
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
-$RepoZip = if ($env:VENICE_WEB_REPO_ZIP) { $env:VENICE_WEB_REPO_ZIP } else { 'https://github.com/Vednix/venice-web-proxy/archive/refs/heads/main.zip' }
+$RepoSlug = 'Vednix/venice-web-proxy'
+$script:RepoBranch = if ($env:VENICE_WEB_BRANCH) { $env:VENICE_WEB_BRANCH } else { 'main' }   # a branch to test before it is merged
+# an install keeps following the branch it came from (see Read-InstalledVersion)
 $InstallDir = if ($env:VENICE_WEB_INSTALL_DIR) { $env:VENICE_WEB_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'venice-web-proxy' }
 # the same folder the proxy itself uses (src/lib/env.mjs defaultConfigDir):
 # .config\venice-web-proxy; installs from before the rename used
@@ -68,6 +70,7 @@ $Interactive = -not $Yes
 $script:MenuDone = $false
 $script:Quit = $false
 $script:CloseText = 'Press Enter to close'
+$script:UpdateState = $null
 
 # ------------------------------------------------------------------ look and feel
 
@@ -91,6 +94,7 @@ function Step([string]$Number, [string]$Title) {
   Write-Host $Title -ForegroundColor White
 }
 
+function Section([string]$Title) { Write-Host ''; Write-Host "   $Title" -ForegroundColor DarkCyan }
 function Option([string]$Key, [string]$Text, [string]$Hint = '') {
   Write-Host "    $Key) " -ForegroundColor Cyan -NoNewline
   Write-Host $Text -NoNewline
@@ -573,6 +577,46 @@ function Install-Node {
   Ok "Node.js $major installed"
 }
 
+# ------------------------------------------------------------------ updates
+
+# The commit and branch this install came from (.version), or $null.
+function Read-InstalledVersion {
+  $versionFile = Join-Path $InstallDir '.version'
+  if (-not (Test-Path $versionFile)) { return $null }
+  $parts = @(([IO.File]::ReadAllText($versionFile)).Trim() -split '\s+')
+  if ($parts[0] -notmatch '^[0-9a-f]{40}$') { return $null }
+  $branch = if ($parts.Count -ge 2) { $parts[1] } else { 'main' }
+  return @{ Commit = $parts[0]; Branch = $branch }
+}
+
+# The newest commit of the branch on GitHub, or $null (offline, rate limited).
+# A test branch that is gone (merged and deleted) falls back to main.
+function Get-LatestCommit {
+  foreach ($branchName in (@($script:RepoBranch, 'main') | Select-Object -Unique)) {
+    try {
+      $branch = Invoke-RestMethod -UseBasicParsing -TimeoutSec 4 -Uri "https://api.github.com/repos/$RepoSlug/branches/$branchName" -Headers @{ 'User-Agent' = 'venice-web-proxy-installer' }
+      $sha = [string]$branch.commit.sha
+      if ($sha -match '^[0-9a-f]{40}$') { $script:RepoBranch = $branchName; return $sha }
+    } catch {
+      $status = $null
+      try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+      if ($status -ne 404) { return $null }
+    }
+  }
+  return $null
+}
+
+# 'available', 'current', 'norecord' (installed before versions were recorded)
+# or 'unknown' (no answer from GitHub).
+function Get-UpdateState {
+  $installed = Read-InstalledVersion
+  if (-not $installed) { return 'norecord' }
+  $latest = Get-LatestCommit
+  if (-not $latest) { return 'unknown' }
+  if ($latest -eq $installed.Commit) { return 'current' }
+  return 'available'
+}
+
 function Get-Source {
   # a local checkout next to this script, unless it is the installed copy itself
   if ($PSCommandPath) {
@@ -585,7 +629,14 @@ function Get-Source {
   $script:TempDir = $temp
   $zip = Join-Path $temp 'code.zip'
   Dim 'downloading the latest version...'
-  Invoke-WebRequest -UseBasicParsing -Uri $RepoZip -OutFile $zip
+  $url = if ($env:VENICE_WEB_REPO_ZIP) { $env:VENICE_WEB_REPO_ZIP } else { "https://github.com/$RepoSlug/archive/refs/heads/$($script:RepoBranch).zip" }
+  $script:SourceCommit = $null
+  if (-not $env:VENICE_WEB_REPO_ZIP) {
+    # download that exact commit, so the menu can tell later whether there is a newer one
+    $latest = Get-LatestCommit
+    if ($latest) { $script:SourceCommit = $latest; $url = "https://github.com/$RepoSlug/archive/$latest.zip" }
+  }
+  Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
   Expand-Archive -Path $zip -DestinationPath $temp -Force
   $folder = Get-ChildItem -Path $temp -Directory | Select-Object -First 1
   if (-not $folder -or -not (Test-Path (Join-Path $folder.FullName 'src\proxy.mjs'))) { Fail 'the download does not contain the proxy' }
@@ -613,6 +664,9 @@ function Copy-Code([string]$Source) {
     if (Test-Path $to) { Remove-Item $to -Recurse -Force }
     Copy-Item $from $to -Recurse -Force
   }
+  $versionFile = Join-Path $InstallDir '.version'
+  if ($script:SourceCommit) { [IO.File]::WriteAllText($versionFile, "$($script:SourceCommit) $($script:RepoBranch)`n") }
+  elseif (Test-Path $versionFile) { Remove-Item $versionFile -Force }
   Ok "installed in $InstallDir"
 }
 
@@ -742,30 +796,46 @@ function Show-Menu {
   $running = Wait-ProxyOnce
   if ($running) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
   $autostart = Test-Autostart
-  Write-Host '   Autostart  ' -ForegroundColor DarkGray -NoNewline
-  if ($autostart) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
-  Write-Host ''
+  Write-Host '   At sign-in ' -ForegroundColor DarkGray -NoNewline
+  if ($autostart) { Write-Host 'starts automatically' -ForegroundColor Green } else { Write-Host 'does not start' -ForegroundColor Yellow }
+  # asked once per menu, not at every return to it
+  if (-not $script:UpdateState) { $script:UpdateState = Get-UpdateState }
+  Write-Host '   Version    ' -ForegroundColor DarkGray -NoNewline
+  switch ($script:UpdateState) {
+    'current' { Write-Host 'up to date' -ForegroundColor Green }
+    'available' { Write-Host '[?] a new version is available: pick 9 to update' -ForegroundColor Yellow }
+    'norecord' { Write-Host 'unknown (update once and the menu tells you when a new version is out)' -ForegroundColor DarkGray }
+    default { Write-Host 'could not check for updates (no answer from GitHub)' -ForegroundColor DarkGray }
+  }
+  Section 'Use it'
   Option '1' 'Show how to connect your apps'
-  Option '2' 'Sign in again'
-  Option '3' 'Change who can use it' '(this computer / other devices, port, API key)'
-  Option '4' 'Choose which models your apps see' '(all, long-context only, or one by one)'
-  Option '5' 'Start, restart or stop the proxy'
-  if ($autostart) { Option '6' 'Stop starting it by itself' } else { Option '6' 'Start it by itself when I sign in to Windows' }
-  Option '7' 'Update to the latest version' '(keeps the sign-in and the settings)'
+  Option '2' 'Start, restart or stop the proxy'
+  Option '3' 'Sign in again'
+  Section 'Settings'
+  Option '4' 'Change who can use it' '(this computer / other devices, port, API key)'
+  Option '5' 'Choose which models your apps see' '(all, long-context only, or one by one)'
+  if ($autostart) { Option '6' 'Stop starting it when I sign in to Windows' } else { Option '6' 'Start it automatically when I sign in to Windows' }
+  Section 'Problems'
+  Option '7' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
   Option '8' 'Show the end of the log'
-  Option '9' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
+  Section 'Maintenance'
+  if ($script:UpdateState -eq 'available') {
+    Write-Host '    9) ' -ForegroundColor Yellow -NoNewline; Write-Host 'Update to the latest version  [?] a new version is available' -ForegroundColor Yellow
+  } else { Option '9' 'Update to the latest version' '(keeps the sign-in and the settings)' }
   Option '10' 'Uninstall'
+  Write-Host ''
   Option '0' 'Quit'
   $script:SkipPause = $false
   switch (Ask 'Choose' '1') {
     '1' { Show-Details }
-    '2' { if (Invoke-SignIn) { Restart-Proxy } }
-    '3' {
+    '2' { Control-Proxy ($running -or [bool](Get-ProxyProcesses)) }
+    '3' { if (Invoke-SignIn) { Restart-Proxy } }
+    '4' {
       Set-Settings $true
       if (-not (Test-Loopback $script:HostValue)) { Add-FirewallRule }
       Invoke-Sync; Restart-Proxy; Show-Details
     }
-    '4' {
+    '5' {
       # straight to the console: it asks questions, and the menu's own output
       # is piped, which would hold back a prompt that has no line break yet
       Write-Host ''
@@ -773,14 +843,13 @@ function Show-Menu {
       $chooser = Start-Process -FilePath $script:NodeExe -ArgumentList @("`"$chooserPath`"") -NoNewWindow -Wait -PassThru
       if ($chooser.ExitCode -ne 1) { Invoke-Sync; Restart-Proxy }
     }
-    '5' { Control-Proxy ($running -or [bool](Get-ProxyProcesses)) }
     '6' {
-      if ($autostart) { Disable-Autostart; Ok 'it no longer starts by itself (it keeps running until you stop it or sign out)' }
-      else { Register-Autostart; Ok 'it starts by itself when you sign in to Windows' }
+      if ($autostart) { Disable-Autostart; Ok 'it no longer starts when you sign in to Windows (it keeps running until you stop it or sign out)' }
+      else { Register-Autostart; Ok 'it starts automatically when you sign in to Windows' }
     }
-    '7' { Install-All $false $false }
+    '7' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
     '8' { Show-Log }
-    '9' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '9' { Install-All $false $false; $script:UpdateState = $null }
     '10' {
       $removeData = Confirm-Uninstall
       if ($null -ne $removeData) {
@@ -848,6 +917,8 @@ function Main {
   # the code alone is not an install: without the settings file (a purge, a
   # half-finished uninstall) the questions have to be asked again
   $installed = (Test-Path (Join-Path $InstallDir 'src\proxy.mjs')) -and (Test-Path $EnvFile)
+  $version = Read-InstalledVersion
+  if ($version -and -not $env:VENICE_WEB_BRANCH) { $script:RepoBranch = $version.Branch }
   if ($installed) { Get-NodeMajor | Out-Null }
   if ($Update) { Install-All $false ([bool]$Login); return }
   $anyOption = $Public -or $ListenHost -or $Port -gt 0 -or $ApiKey -or $Login -or $Yes -or $SkipCheck -or $NoAutostart

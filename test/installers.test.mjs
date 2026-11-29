@@ -48,7 +48,8 @@ test('install.ps1: brackets balance outside strings and comments', () => {
 test('both installers download the same repository', () => {
   const sh = readFileSync(shPath, 'utf8')
   const repo = /REPO_URL=.*?github\.com\/([\w-]+\/[\w-]+)/.exec(sh)[1]
-  assert.match(ps1, new RegExp(`github\\.com/${repo}/archive/`))
+  assert.match(ps1, new RegExp(`\\$RepoSlug = '${repo}'`))
+  assert.match(ps1, /github\.com\/\$RepoSlug\/archive\//)
 })
 
 test('install.ps1: no "$name:" in a string (PowerShell reads it as a drive-qualified variable)', () => {

@@ -187,6 +187,7 @@ The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linu
 **What it downloads and contacts**
 
 - The installer downloads this repository from GitHub (Windows: the zip; macOS/Linux: `git clone`), and Node.js through `winget` when needed. Nothing else is downloaded, and there are no other dependencies.
+- When the menu opens, it asks GitHub (`api.github.com`) for the newest version, to tell you when an update is out; nothing is downloaded until you pick *Update*.
 - The proxy itself talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models).
 - Signing in reads only the venice.ai cookie: from a browser window the installer opens with a temporary profile (deleted afterwards), from your browser's cookie store on macOS/Linux (the browser's key is asked from the system keychain), or from what you paste.
 
