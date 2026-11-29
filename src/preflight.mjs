@@ -13,6 +13,7 @@
  * page or a `cf-mitigated` header means Cloudflare blocks this machine. It needs
  * no session, so the installer runs it before anyone signs in.
  */
+import './lib/load-env.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'

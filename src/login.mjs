@@ -6,8 +6,10 @@
  *   node src/login.mjs                                  # auto-detect browser
  *   node src/login.mjs --browser brave --profile Default
  *   node src/login.mjs --cookie "__client=…" --ua "Mozilla/5.0 …"
+ *   node src/login.mjs --cookie - --ua "Mozilla/5.0 …"   # cookie on stdin, out of `ps`
  *   node src/login.mjs --print                          # also print the UA to copy
  */
+import './lib/load-env.mjs'
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
@@ -62,7 +64,15 @@ async function mint(client, userAgent, sessionId) {
   return { jwt, expires: claims.exp * 1000 }
 }
 
+/** All of stdin as text (for `--cookie -`). */
+async function readStdin() {
+  const chunks = []
+  for await (const chunk of process.stdin) chunks.push(chunk)
+  return Buffer.concat(chunks).toString('utf8').trim()
+}
+
 async function main() {
+  if (options.cookie === '-') options.cookie = await readStdin()
   let client = options.cookie ? clientFromString(options.cookie) : null
   let userAgent = options.userAgent
   let source = 'manual'

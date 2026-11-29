@@ -7,6 +7,7 @@
  *
  * Environment: see src/lib/config.mjs (VENICE_WEB_PORT, VENICE_WEB_CONFIG_DIR, …)
  */
+import './lib/load-env.mjs'
 import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createServer } from './lib/server.mjs'

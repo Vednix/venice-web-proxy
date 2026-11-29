@@ -7,6 +7,7 @@
  *
  * The Cloudflare check is src/preflight.mjs, which works before signing in.
  */
+import './lib/load-env.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { apiKey, chatRoute, host, isLoopback, opencodeConfig, port, providerID, sessionFile, transport } from './lib/config.mjs'
 import { curlTlsArgs, findCurl } from './lib/curl.mjs'

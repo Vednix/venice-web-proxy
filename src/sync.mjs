@@ -10,6 +10,7 @@
  *   node src/sync.mjs --base-url <url> # proxy on another machine (kept on later syncs)
  *   node src/sync.mjs --api-key <key>  # the proxy's VENICE_WEB_API_KEY (kept on later syncs)
  */
+import './lib/load-env.mjs'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { apiKey, chatRoute, opencodeConfig, port, providerID } from './lib/config.mjs'

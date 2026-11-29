@@ -2,19 +2,16 @@
  * Shared configuration: paths, endpoints, tunables.
  *
  * Everything is overridable through the environment so the tool can run from a
- * checkout, from a global install, or under a service manager.
+ * checkout, from a global install, or under a service manager. The entry points
+ * first load `<configDir>/env` into the environment (env.mjs).
  */
 import path from 'node:path'
 import os from 'node:os'
 import { readFileSync } from 'node:fs'
+import { defaultConfigDir } from './env.mjs'
 
-const home = os.homedir()
-
-/** Where the session file, logs and cookie accounts live. */
-export const configDir = path.resolve(
-  process.env.VENICE_WEB_CONFIG_DIR ??
-    path.join(process.env.XDG_CONFIG_HOME ?? path.join(home, '.config'), 'opencode', 'venice-web'),
-)
+/** Where the session file, the settings file (`env`, see env.mjs), logs and cookie accounts live. */
+export const configDir = defaultConfigDir()
 
 export const sessionFile = process.env.VENICE_WEB_SESSION ?? path.join(configDir, 'session.json')
 

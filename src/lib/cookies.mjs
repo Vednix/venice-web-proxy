@@ -148,11 +148,13 @@ export function findCookies({ browser, profile } = {}) {
   )
 }
 
-/** Parses a Cookie header or JSON export into a raw `__client` value. */
+/** Parses a Cookie header, a bare cookie value or a JSON export into a raw `__client` value. */
 export function clientFromString(input) {
   const text = input.replace(/^cookie:\s*/i, '')
   const match = /(?:^|;\s*)__client=([^;]+)/.exec(text)
-  if (match) return match[1]
+  if (match) return match[1].trim()
+  // the bare value, as the browser's cookie table shows it
+  if (/^[A-Za-z0-9._-]{20,}$/.test(text.trim())) return text.trim()
   try {
     const parsed = JSON.parse(text)
     const list = Array.isArray(parsed) ? parsed : parsed?.cookies
