@@ -4,12 +4,14 @@ Project notes for agents (and humans) working in this repository.
 
 ## What this is
 
-A dependency-free Node proxy that turns a venice.ai **web** session into a local OpenAI-compatible endpoint, so OpenCode can use the unlimited web models instead of the metered API. `docs/PROTOCOL.md` documents the reverse-engineered upstream; read it before touching `src/lib/venice.mjs` or `src/lib/emulate.mjs`.
+A dependency-free Node proxy that turns a venice.ai **web** session into a local OpenAI-compatible endpoint, so OpenCode, Codex, Open WebUI or any OpenAI client can use the unlimited web models instead of the metered API. It lives at github.com/Vednix/venice-web-proxy (continued from CanArslanDev/opencode-venice-web; on-disk names such as `opencode-venice-web` and the service label stay for existing installs). `docs/PROTOCOL.md` documents the reverse-engineered upstream; read it before touching `src/lib/venice.mjs` or `src/lib/emulate.mjs`.
 
 ## Layout
 
 ```
-install.sh                    installer (macOS launchd + Linux systemd), --uninstall/--purge
+install.sh                    installer (macOS launchd + Linux systemd): Cloudflare check, host/port/key, manual sign-in, rerun menu, --uninstall/--purge
+src/preflight.mjs             Cloudflare check: can this machine reach the inference route? (no cookie sent)
+src/lib/env.mjs               settings file `<config dir>/env` (VENICE_WEB_* lines); load-env.mjs loads it, first import of every entry point
 src/proxy.mjs                 HTTP server entry point
 src/login.mjs                 browser-cookie login CLI
 src/sync.mjs                  writes the OpenCode provider into opencode.json
@@ -38,6 +40,8 @@ test/images.test.mjs          image input: data URLs, which images are sent, pla
 test/tool-images.test.mjs     images a tool returned (in the tool message or a user message after it): sent, noted, tool turn kept
 test/classic.test.mjs         classic route: routes per model, request conversion, stream reader, merged runs, limits
 test/files.test.mjs           document input: file parts -> input_file, accepted types, 400s, OpenCode pdf modality
+test/preflight.test.mjs       Cloudflare preflight: verdicts, curl arguments, real curl against a local HTTPS server
+test/env.test.mjs             settings file parsing/loading, cookie parsing
 test/server-loop.test.mjs     Venice tool-loop detection in collectStream (fake SSE)
 test/sync.test.mjs            OpenCode config drift, stale-config hints, sync output, base URL and API key
 test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / x-api-key, /health without the account
@@ -73,6 +77,8 @@ VENICE_WEB_DUMP=/tmp/req.json node src/proxy.mjs
 
 ## Gotchas that cost real debugging time
 
+* The settings file (`<config dir>/env`) is loaded by `import './lib/load-env.mjs'` as the **first** import of each entry point (proxy, login, sync, doctor, preflight), so config.mjs sees it. Library modules never import it, and a test that spawns an entry point sets `VENICE_WEB_ENV_FILE=''`, or the developer's own settings (an API key, a port) leak into the test.
+* `install.sh` is POSIX sh (test with `dash`) and is also run from a pipe (`curl | sh`): questions read `/dev/tty`, never stdin, and the cookie goes to `login.mjs --cookie -` on stdin, never on a command line. It copies itself into the install dir; run from there, "update" clones instead of copying the install dir onto itself.
 * OpenCode v2 plugins must `export default { id, setup|effect }` - the v1 "function returning hooks" shape (as used by `magpie-venice-web`) is **not** loaded. Hence this is a proxy, not a plugin.
 * The web endpoint ignores OpenAI `tools`; `clientTools` exists (`{name, description, inputSchema}`) but the model prefers Venice's own server tools. Tool calling is therefore emulated through a JSON envelope. Details and measured trade-offs: `docs/PROTOCOL.md` §4.
 * OpenCode's Code Mode system prompt says "the tools listed below cannot be called directly" - models read this as "tools are broken" and stop calling them. The proxy therefore filters `execute`/`search` out of the advertised tools and states plainly that the tools *are* called directly.

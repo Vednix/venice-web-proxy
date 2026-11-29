@@ -1,94 +1,174 @@
-# opencode-venice-web
+# venice-web-proxy
 
-**Use your venice.ai *web* subscription - the unlimited one - from OpenCode (or any OpenAI-compatible agent), without spending a cent of API credits.**
+**Use your venice.ai *web* subscription, the unlimited one, from any OpenAI-compatible client (OpenCode, Codex, Open WebUI, Jan, scripts) without spending API credits.**
 
-Venice's API is metered: a Pro account includes only **$1/month** of API spend and the docs are explicit that "a paid subscription does not include free or unlimited API usage". The venice.ai **web app** is the opposite: text chat on the web models is unlimited on Pro and above.
+Venice's API is metered: a Pro account includes only **$1/month** of API spend, and the docs say plainly that "a paid subscription does not include free or unlimited API usage". The venice.ai **web app** is the opposite: text chat on the web models is unlimited on Pro and above.
 
-This project runs a tiny local proxy that talks to the *web app's own* endpoints (`clerk.venice.ai` for the session, `outerface.venice.ai` for inference) using the cookie your browser already has, and exposes the result as a normal OpenAI-compatible endpoint on `127.0.0.1`. Point OpenCode at it and the free web models become the backend.
+This proxy talks to the web app's own endpoints (`clerk.venice.ai` for the session, `outerface.venice.ai` for inference) with your venice.ai login cookie, and answers as a normal OpenAI-compatible API (`/v1/chat/completions`, `/v1/models`, `/v1/images/*`).
 
 ```
-OpenCode ──HTTP──> 127.0.0.1:3456  ──HTTPS + your session cookie──>  outerface.venice.ai
-   │                 (this proxy)                                            │
-   └── tools ────────────/v1/chat/completions ────────────────────────────────┘
-                     venice.ai web models, unlimited
+OpenCode, Codex,  ──HTTP──>  this proxy  ──HTTPS + your session cookie──>  venice.ai web models
+Open WebUI, Jan              :3456/v1
 ```
 
-- No API key, no credits, no password stored: only the browser's long-lived Clerk `__client` cookie.
-- 27 web models included in Pro (DeepSeek, Qwen, GLM, Gemma, NVIDIA Nemotron, Aion, TEE-hosted variants).
-- Tool calling works: OpenCode's `read`/`write`/`edit`/`shell`/`glob`/`grep` tools are emulated through a JSON envelope (see [docs/PROTOCOL.md](docs/PROTOCOL.md)).
-- Images work: attach a screenshot in OpenCode and the model sees it, also while it works through tool calls.
-- Documents work: attach a PDF (`opencode run -f report.pdf`, or drag it in) and Venice reads it server side; .txt, .md, .csv, .json, .docx, .xlsx and the other formats the web app takes go the same way.
-- Zero runtime dependencies. Node 22+ and the system `curl` (preinstalled on macOS and most Linux distributions).
+- No Venice API key, no credits, no password stored: only the long-lived Clerk `__client` cookie of a signed-in browser.
+- 28 free web models (DeepSeek, Qwen, GLM, Gemma, NVIDIA Nemotron, Aion, TEE-hosted variants) and 7 free image models.
+- Tool calls work (emulated, see [docs/PROTOCOL.md](docs/PROTOCOL.md)); so do images and documents (PDF, office files, text).
+- Zero runtime dependencies: Node 22+ and the system `curl`.
+
+> Continued from [CanArslanDev/opencode-venice-web](https://github.com/CanArslanDev/opencode-venice-web) (MIT), which is no longer updated. This version has the current free models, routes each model to the Venice route that really serves it, gives clients the measured context limits, and runs as a server for clients on other machines.
 
 ---
 
-## Quick start
+## Install
+
+Pick the setup that matches yours:
+
+| You want | Read |
+| --- | --- |
+| Everything on one computer (desktop or laptop, usually with OpenCode) | [One computer](#one-computer) |
+| The proxy on a server (VPS, home server, VM) and the chat app or agent on other computers | [A server for other computers](#a-server-for-other-computers) |
+| The proxy on Windows | [Windows](#windows) |
+
+Requirements on the machine that runs the proxy: **Node 22 or newer**, `curl` and `git`. Debian 12 ships Node 18 and Debian 13 Node 20, which are too old: install Node 22 from [NodeSource](https://github.com/nodesource/distributions) or with your version manager. macOS: `brew install node`.
+
+### One computer
+
+Sign in to venice.ai in Brave, Chrome, Edge or Chromium on that computer, then:
 
 ```sh
-git clone https://github.com/CanArslanDev/opencode-venice-web.git
-cd opencode-venice-web
-./install.sh --default
+curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
 ```
 
-That installs the code to `~/.local/share/opencode-venice-web`, adds the `venice-web` provider to `~/.config/opencode/opencode.json`, starts a background service (launchd or systemd), and signs in by reading the `venice.ai` cookie from Brave/Chrome/Edge/Chromium.
+(or `git clone https://github.com/Vednix/venice-web-proxy.git && cd venice-web-proxy && ./install.sh`)
 
-Add `--with-nul-plugin` if you also use other providers from OpenCode (see [NUL bytes](#nul-bytes-and-400-invalid-request)).
+The installer:
 
-Then **restart OpenCode** and pick a model such as `venice-web/deepseek-v4-1-flash-uncensored`.
+1. checks that Cloudflare lets this computer reach Venice (see [Is my machine blocked?](#is-my-machine-blocked));
+2. copies the code to `~/.local/share/opencode-venice-web`;
+3. asks who will use the proxy: answer **1, only this computer**;
+4. signs in by reading the venice.ai cookie from your browser;
+5. adds the `venice-web` provider to OpenCode's `opencode.json`, when OpenCode is installed (`--default` also makes it OpenCode's default model);
+6. starts a background service (launchd on macOS, systemd on Linux) on `127.0.0.1:3456`.
 
-### Updating
+Then **restart OpenCode** and pick a model such as `venice-web/deepseek-v4-1-flash-uncensored`. Other clients use `http://127.0.0.1:3456/v1` with any API key.
 
-Pull the new version and run `./install.sh` again (it reruns the sync). Updating by hand (`git pull`, `npm install -g .`), run the sync **on the machine where OpenCode runs** and restart OpenCode:
+### A server for other computers
 
-```sh
-git pull
-venice-web-sync          # or: node src/sync.mjs
-```
+The proxy runs on the server; the clients reach it over the network at `http://<server IP>:3456/v1` with an API key. The server needs no browser, no OpenCode and no desktop.
 
-OpenCode reads the model list, the context limits and the input types from its own `opencode.json`, not from the proxy, so until the sync runs it keeps the old ones (old ids, limits larger than the models really read). The proxy says so: at start-up it checks the `opencode.json` on its own machine, and on each request it warns once about an old model id or a prompt past the model's real limit, which also covers OpenCode on another machine. `venice-web-doctor` reports it too.
+1. **Check Cloudflare first.** Venice sits behind Cloudflare, which blocks some IPs (datacenter ranges are the usual suspects). The installer checks this before it changes anything; to check by hand, see [Is my machine blocked?](#is-my-machine-blocked).
+2. **Log in as a normal user** over SSH (not root, not through `su`/`sudo`: the background service is a systemd *user* service), with Node 22, `curl` and `git` installed.
+3. **Run the installer:**
 
-If the proxy runs on another machine (a VM, a server) and OpenCode reaches it at `http://<that-host>:3456/v1`, set the address once with `venice-web-sync --base-url http://<that-host>:3456/v1`; later syncs keep a base URL that does not point at this machine. The proxy then needs `VENICE_WEB_HOST=0.0.0.0` (or that host's address) to accept the connection.
-
-### A server without a browser (Debian, Ubuntu)
-
-1. Node 22 or newer (Debian 12 ships 18 and Debian 13 ships 20; NodeSource has 22), plus `curl` and `git`.
-2. `git clone` this repository and `cd` into it.
-3. Sign in **before** installing, with the cookie from a browser on another computer: open venice.ai signed in, press F12, Network tab, reload, pick a request to `clerk.venice.ai`, and copy the `__client=…` part of its `cookie` header and its whole `User-Agent` header. Then `node src/login.mjs --cookie "__client=…" --ua "…"`. Do not copy `session.json` from a machine whose proxy is running: the cookie rotates on use and two proxies sharing it can sign each other out.
-4. A key for the clients: `umask 077; node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" > ~/.config/opencode/venice-web/api-key`.
-5. `./install.sh --no-sync` (add `--default` and drop `--no-sync` if OpenCode runs on this machine too), then `sudo loginctl enable-linger $USER` so the user service keeps running without a login session and after a reboot.
-6. `systemctl --user edit ai.opencode.venice-web` and add:
-
-   ```ini
-   [Service]
-   Environment=VENICE_WEB_HOST=0.0.0.0
-   Environment=VENICE_WEB_API_KEY_FILE=%h/.config/opencode/venice-web/api-key
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
    ```
 
-   then `systemctl --user restart ai.opencode.venice-web` and check with `node ~/.local/share/opencode-venice-web/src/doctor.mjs`.
-7. On the client machine: OpenCode takes `venice-web-sync --base-url http://<server>:3456/v1 --api-key <key>`; other OpenAI-compatible clients (Codex and so on) use `http://<server>:3456/v1` as the base URL and the key as the API key.
+   - *Who will use the proxy?* Answer **2, other computers too**. The proxy listens on `0.0.0.0` and gets a random API key.
+   - *Sign in:* pick **2, paste the cookie**. On a computer where you are signed in to venice.ai, open venice.ai, press F12, pick the Network tab, reload, click a request to `clerk.venice.ai`, and copy the whole `cookie` request header (it holds `__client=…`) and the `user-agent` header. The cookie is not shown while you paste it.
+   - *Keep the proxy running after you log out?* Answer **yes** (`loginctl enable-linger`), or the service stops when your SSH session ends.
 
-Or without cloning:
+   It ends with the connection details: the base URL, the API key and the firewall note. Without questions: `sh -s -- --yes --public --cookie-file cookie.txt --ua "<user agent>" --linger`.
+4. **Open the port**, ideally only for the computers that use it:
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/CanArslanDev/opencode-venice-web/main/install.sh | sh -s -- --default
+   ```sh
+   sudo ufw allow from <client IP> to any port 3456 proto tcp
+   ```
+
+   On a cloud VPS, also allow it in the provider's firewall or security group.
+5. **Point the clients at it** (next section).
+
+The connection is plain HTTP: the API key and the chats cross the network unencrypted. On a network you do not trust, put the proxy behind a reverse proxy with HTTPS or a VPN; that is up to you. Do not copy `session.json` from a computer whose proxy is running: the cookie rotates on use, and two proxies sharing it sign each other out. Sign in on the server instead.
+
+### Connect a client
+
+Every client needs the same two values: the **base URL** `http://<server>:3456/v1` (`http://127.0.0.1:3456/v1` on one computer) and the **API key** (any text when the proxy has none). The installer prints both; `sh ~/.local/share/opencode-venice-web/install.sh --status` shows them again. Model ids come from `GET /v1/models`.
+
+- **Open WebUI:** Admin Panel → Settings → Connections → OpenAI API → add a connection with the base URL and the key. The models appear in the model picker.
+- **Jan:** add an OpenAI-compatible model provider with the base URL and the key, then add the model ids you want (for example `deepseek-v4-1-flash-uncensored`).
+- **OpenCode on another computer:** clone this repository there (nothing to install) and write the provider with the real context limits of each model:
+
+  ```sh
+  node src/sync.mjs --base-url http://<server>:3456/v1 --api-key <key> --default
+  ```
+
+- **Codex:** in `~/.codex/config.toml`
+
+  ```toml
+  model = "deepseek-v4-1-flash-uncensored"
+  model_provider = "venice-web"
+
+  [model_providers.venice-web]
+  name = "Venice web"
+  base_url = "http://<server>:3456/v1"
+  env_key = "VENICE_WEB_API_KEY"   # export VENICE_WEB_API_KEY=<key>
+  wire_api = "chat"
+  ```
+
+  For tool-heavy work set `model_reasoning_effort = "low"`: see [Limitations](#limitations-read-these).
+- **Anything else:** an OpenAI client with `base_url` and `api_key`.
+
+### Windows
+
+The installer is for macOS and Linux. On Windows 10/11 (which ship `curl`), with Node 22 and git:
+
+```powershell
+git clone https://github.com/Vednix/venice-web-proxy.git
+cd venice-web-proxy
+node src/preflight.mjs        # is this machine blocked?
+node src/login.mjs --cookie - --ua "<your browser's user agent>"   # paste the cookie, Enter, Ctrl+Z, Enter
+node src/sync.mjs --default   # only if OpenCode runs here
+node src/proxy.mjs            # keep this window open
 ```
 
-> The `raw.githubusercontent.com` shortcut only works while the repository is **public**. For a private repo, use the `git clone` flow above (or any mirror you control).
+Reading the cookie straight out of a browser works only on macOS and Linux, so on Windows copy it as described in step 3 of [A server for other computers](#a-server-for-other-computers). Settings (address, port, API key) go into `%USERPROFILE%\.config\opencode\venice-web\env` as `VENICE_WEB_HOST=…` lines, see [Configuration](#configuration). To start it with Windows, add `node <path>\src\proxy.mjs` to the Task Scheduler.
 
-Prefer doing it by hand? Three commands:
+### Is my machine blocked?
+
+Cloudflare in front of Venice decides per IP and per TLS client whether the web app's inference route answers. Check before you sign in:
 
 ```sh
-npm install -g .        # or run everything from the checkout with `node src/...`
-venice-web-login        # reads the cookie from your browser
-venice-web-sync --default   # writes the OpenCode provider
-venice-web             # starts the proxy on 127.0.0.1:3456
+node src/preflight.mjs   # in a clone: ok / BLOCKED / unknown
 ```
 
-Check everything is wired up:
+Without a clone, the same check with curl alone:
 
 ```sh
-node src/doctor.mjs      # or venice-web-doctor
-curl -s 127.0.0.1:3456/health
+UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+TLS=$(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.3)
+curl -sS --http1.1 $TLS -A "$UA" -o /dev/null -D - -X POST -H 'content-type: application/json' \
+  --data '{}' https://outerface.venice.ai/api/inference/chat | grep -iE '^HTTP/|^cf-mitigated|^content-type'
+```
+
+A JSON answer (`400` or `401`, `content-type: application/json`) means the machine gets through. `403` with `text/html`, or a `cf-mitigated` header, means Cloudflare blocks it: the proxy cannot work from that IP. The final word is `node test/smoke.mjs` after signing in.
+
+### Managing it later
+
+Run the installer again (or `sh ~/.local/share/opencode-venice-web/install.sh`) for a menu:
+
+```
+  1) Update the code and restart (keeps the sign-in and the settings)
+  2) Sign in again
+  3) Change who can reach it (address, port, API key)
+  4) Show the connection details and run the checks
+  5) Show the end of the log
+  6) Uninstall
+```
+
+The same without questions: `--yes` (update), `--login`, `--host`/`--port`/`--api-key`, `--status`, `--logs`, `--uninstall [--purge]`. `./install.sh --help` lists every option.
+
+**After an update, sync OpenCode where it runs.** OpenCode reads the model list, the context limits and the input types from its own `opencode.json`, not from the proxy. The installer reruns the sync on its own machine; on another machine run `node src/sync.mjs` there (it keeps the base URL and the key). Until then the proxy warns once per old model id or prompt past a model's real limit, and `node src/doctor.mjs` reports it.
+
+### By hand
+
+```sh
+npm install -g .              # or run everything with `node src/...` from the clone
+venice-web-preflight          # is this machine blocked?
+venice-web-login              # reads the cookie from your browser
+venice-web-sync --default     # writes the OpenCode provider
+venice-web                    # starts the proxy on 127.0.0.1:3456
+venice-web-doctor             # checks everything
 ```
 
 ---
@@ -107,9 +187,10 @@ The proxy exposes:
 
 | Route | Purpose |
 | --- | --- |
-| `GET /health` | liveness + signed-in account |
+| `GET /health` | liveness + signed-in account (without the API key: only whether it is up) |
 | `GET /v1/models` | the free web catalogue |
 | `POST /v1/chat/completions` | streaming and non-streaming chat, with tool emulation |
+| `POST /v1/images/generations`, `/v1/images/edits`, `GET /v1/images/models` | [image generation and editing](#image-generation-and-editing) |
 | `POST /reload` | drop cached token/attestation (after re-login) |
 
 Full details, including the exact request/response shapes and the tool-emulation protocol, are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
@@ -161,7 +242,7 @@ What that means for each model:
 - **Documents.** Every model takes PDFs and the other document types. On the classic route the proxy sends the document's text (Venice extracts it from the PDF first).
 - **Sampling.** `temperature`, `top_p` and `max_tokens` work on classic-route models; the agent route ignores them.
 
-`e2ee-qwen3-8-27b` is gone: it failed on every request on the classic route. The old id now points at `qwen-3-8-27b`. Rerun `venice-web-sync` after updating so OpenCode gets the new limits and input types (see [Updating](#updating)).
+`e2ee-qwen3-8-27b` is gone: it failed on every request on the classic route. The old id now points at `qwen-3-8-27b`. Rerun `venice-web-sync` after updating so OpenCode gets the new limits and input types (see [Managing it later](#managing-it-later)).
 
 The catalogue lives in [`src/lib/models.mjs`](src/lib/models.mjs); edit it and rerun `venice-web-sync` if Venice adds models. If the web catalogue ships a model you want, run `GET /v1/models` (or `venice-web-doctor`) after adding it to verify it is reachable.
 
@@ -237,34 +318,38 @@ The same seed gives the same picture (byte for byte on most models; `wai-illu` a
 
 | Command | What it does |
 | --- | --- |
+| `./install.sh` | install, or the menu when it is installed (`--help` for the options) |
 | `node src/proxy.mjs` | run the proxy in the foreground |
-| `node src/login.mjs` | (re)read the browser cookie and store the session |
+| `node src/preflight.mjs` | does Cloudflare let this machine reach Venice? (exit 0 ok, 1 blocked, 2 unknown) |
+| `node src/login.mjs` | (re)read the browser cookie and store the session (macOS, Linux) |
 | `node src/login.mjs --browser brave` | pick a browser explicitly |
-| `node src/login.mjs --cookie "__client=…" --ua "Mozilla/5.0 …"` | manual mode for unsupported browsers |
+| `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
 | `node src/sync.mjs` | add/update the OpenCode provider |
 | `node src/sync.mjs --default` | also set `model` and `small_model` |
 | `node src/sync.mjs --remove` | remove the provider again |
 | `node src/sync.mjs --base-url <url>` | point OpenCode at a proxy on another machine (kept by later syncs) |
+| `node src/sync.mjs --api-key <key>` | the proxy's API key for OpenCode (kept by later syncs) |
 | `node src/doctor.mjs` | diagnose node/session/proxy/config |
 | `npm test` | unit tests for the parser and translator |
 | `node test/smoke.mjs` | end-to-end smoke test against a running proxy |
 
-`install.sh` also understands `--uninstall` (`--purge` deletes the stored session too).
 
 ---
 
 ## Configuration
 
-All environment variables are optional; the defaults are what the installer uses.
+All settings are optional. They come from the environment or from the **settings file** `~/.config/opencode/venice-web/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (`./install.sh` → menu, or `systemctl --user restart ai.opencode.venice-web`).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VENICE_WEB_CONFIG_DIR` | `~/.config/opencode/venice-web` | session file and logs |
+| `VENICE_WEB_CONFIG_DIR` | `~/.config/opencode/venice-web` | session file, settings file and log |
+| `VENICE_WEB_ENV_FILE` | `<config dir>/env` | the settings file; empty reads none |
 | `VENICE_WEB_SESSION` | `<config dir>/session.json` | session file path |
 | `VENICE_WEB_PORT` | `3456` | proxy port |
 | `VENICE_WEB_HOST` | `127.0.0.1` | proxy bind address |
 | `VENICE_WEB_API_KEY` | none | key every client must send (`Authorization: Bearer <key>` or `x-api-key`); set it whenever `VENICE_WEB_HOST` is not loopback |
 | `VENICE_WEB_API_KEY_FILE` | none | file whose first line is the key (keep it mode `600`); used when `VENICE_WEB_API_KEY` is empty |
+| `VENICE_WEB_USER_AGENT` | a current desktop Chrome | user agent for a cookie signed in without `--ua`, and for the preflight before signing in |
 | `VENICE_WEB_DEBUG` | off | write every raw model reply to `<config dir>/debug.log` |
 | `VENICE_WEB_DUMP` | off | dump the last translated upstream request |
 | `VENICE_WEB_TRANSPORT` | `auto` | client for the inference host: `auto` (curl when installed), `curl`, `fetch` |
@@ -285,7 +370,10 @@ All environment variables are optional; the defaults are what the installer uses
 ## Security and privacy
 
 - The session file (`~/.config/opencode/venice-web/session.json`, mode `600`) holds your Clerk cookie - treat it like a login token, keep it out of git.
-- Only `clerk.venice.ai` and `outerface.venice.ai` are contacted (inference through the system `curl`; its headers go through a private `0600` file that is deleted as soon as curl has read it, so the token never appears in the process list); the proxy is bound to loopback by default. Anything that can reach it can use your Venice account: when it listens on another address, set `VENICE_WEB_API_KEY` (the proxy warns at start-up when it does not), and still keep the port off the public internet. Without the key `/health` only says whether the proxy is up, not which account it uses.
+- Only `clerk.venice.ai` and `outerface.venice.ai` are contacted (inference through the system `curl`; its headers go through a private `0600` file that is deleted as soon as curl has read it, so the token never appears in the process list). The Cloudflare preflight sends one empty request to `outerface.venice.ai`, with no cookie.
+- The proxy listens on loopback by default. Anything that can reach it can use your Venice account: on another address, use an API key (the installer creates one; the proxy and the doctor warn without it) and open the port only to the computers that use it. Without the key `/health` only says whether the proxy is up, not which account it uses.
+- Plain HTTP: on a network you do not trust, the key and the chats can be read on the way. Add HTTPS (a reverse proxy) or a VPN if that matters to you.
+- The settings file holds the API key and is mode `600`, like the session file.
 - No password is stored (unlike password-based proxies). Logging out of venice.ai in the browser invalidates the cookie; `/out` from the browser plus a fresh login fixes it.
 - Requests leave your machine exactly as the web app would send them: same user agent, same headers, no extra telemetry.
 
@@ -318,14 +406,15 @@ Installing `--with-nul-plugin` adds a small OpenCode plugin (`packaging/opencode
 
 ## Troubleshooting
 
-Start with `node src/doctor.mjs`. The full list - Cloudflare challenges, expired sessions, "tools do not work", a turn with no output, port conflicts, service logs - is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+Start with `node src/doctor.mjs` (or `./install.sh --status`, which also prints the connection details). The full list - Cloudflare challenges, expired sessions, "tools do not work", a turn with no output, port conflicts, service logs - is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 Common ones:
 
 ```sh
 node src/login.mjs                       # everything auth related
 node src/sync.mjs                        # provider missing from /models, or after an update
-tail -f ~/.config/opencode/venice-web/proxy.log   # see each request and tool call
+tail -f ~/.config/opencode/venice-web/proxy.log   # see each request and tool call (or ./install.sh --logs)
+node src/preflight.mjs                   # requests fail with "Attention Required"/403: is the IP blocked?
 launchctl kickstart -k gui/$(id -u)/ai.opencode.venice-web   # macOS: restart the service
 systemctl --user restart ai.opencode.venice-web               # Linux
 ```
@@ -379,11 +468,12 @@ The skill never commits or pushes, never reads credentials, and tells every work
 - [`despin/venice-ai-chat-proxy`](https://github.com/despin/venice-ai-chat-proxy) - password login, requires `wreq-js` for Chrome TLS fingerprints.
 - [`weizsw/magpie-venice-web`](https://github.com/weizsw/magpie-venice-web) - the same idea as a Magpie plugin. Note that OpenCode v2 no longer loads the v1 plugin hook shape, so it does not drop into OpenCode unchanged.
 - [`Parsa-Nasiri/venice-free-ai-chat`](https://github.com/Parsa-Nasiri/venice-free-ai-chat) - anonymous access with per-IP daily caps instead of an account session.
+- [`CanArslanDev/opencode-venice-web`](https://github.com/CanArslanDev/opencode-venice-web) - where this project started; no longer updated.
 
-This project differs by: no runtime dependencies, cookie-only auth, an explicit tool-emulation protocol with reliability safeguards, and an OpenCode installer.
+This project differs by: no runtime dependencies, cookie-only auth, an explicit tool-emulation protocol with reliability safeguards, models routed and limited by measurement, and an installer for desktops and servers.
 
 ---
 
 ## License
 
-[MIT](LICENSE). Not affiliated with Venice.ai.
+[MIT](LICENSE), as the project it continues. Not affiliated with Venice.ai.

@@ -43,9 +43,25 @@ If the message says `(fetch)`, the request went through Node's own HTTP client, 
 
 Logging out of venice.ai in the browser invalidates `__client` - sign in again, then rerun the login command.
 
+## `403` "Attention Required!" / the installer says BLOCKED
+
+Cloudflare does not let this machine use the web app's inference route, whatever the cookie. It decides per IP (datacenter and VPN ranges are blocked more often) and per TLS client. Check it without signing in:
+
+```sh
+node src/preflight.mjs       # ok / BLOCKED / unknown; the doctor runs the same check
+```
+
+`BLOCKED` from a server means that IP cannot run the proxy: run it on a home connection instead, or route the server's outgoing traffic through one. `unknown` with a curl error is a network or DNS problem on this machine, not Cloudflare. The README's "Is my machine blocked?" has the same check as a plain curl command.
+
 ## `no usable session yet` right after install
 
-Sign in at venice.ai in a supported browser first, then:
+On a server, or with a browser the login cannot read (Windows, Firefox, Safari), run the installer again and pick "Sign in again", then "paste the cookie". It explains where to copy it from. By hand:
+
+```sh
+node src/login.mjs --cookie - --ua "Mozilla/5.0 (…) Chrome/… Safari/537.36"   # paste, Enter, Ctrl-D (Windows: Ctrl+Z, Enter)
+```
+
+On a desktop, sign in at venice.ai in a supported browser first, then:
 
 ```sh
 node src/login.mjs --browser brave

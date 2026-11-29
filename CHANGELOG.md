@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- **Continued as `venice-web-proxy`.** The project moves to
+  github.com/Vednix/venice-web-proxy, with no link to the original
+  (CanArslanDev/opencode-venice-web, no longer updated). The installer clones
+  from there; paths, the service label and the bin names stay the same, so an
+  existing install updates in place.
+
+- **Installer for servers.** `install.sh` checks Cloudflare first, asks who
+  will use the proxy (this computer, or other computers with an API key),
+  signs in from a local browser or from a cookie pasted from another
+  computer (hidden input; `--cookie`, `--cookie-file`, `--ua`), offers
+  `loginctl enable-linger`, writes `opencode.json` only where OpenCode is
+  set up, and ends with the base URL, the key and the firewall note. Run
+  again, it shows a menu: update, sign in again, change address/port/key,
+  details and checks, log, uninstall (`--status`, `--logs`, `--yes` without
+  questions). A failed sign-in no longer aborts the install.
+
+- **Settings file.** `<config dir>/env` (mode 600) holds `VENICE_WEB_*`
+  lines that every entry point loads before reading the environment; the
+  installer keeps host, port and API key there instead of in the unit file.
+  `VENICE_WEB_ENV_FILE` names another file (empty: none).
+
+- **Cloudflare preflight.** `node src/preflight.mjs` (`venice-web-preflight`)
+  sends one empty request the way the proxy does, without a cookie, and says
+  whether this machine gets through (exit 0), is blocked (1) or could not
+  tell (2). The doctor runs it too.
+
+- **Sign-in by hand.** `login.mjs --cookie -` reads the cookie from stdin, and
+  the bare cookie value is accepted as well as a Cookie header or a JSON
+  export. The default user agent for such a session is a current Windows
+  Chrome (`VENICE_WEB_USER_AGENT`).
+
+- **README by setup**: one computer, a server for other computers, Windows,
+  how to connect Open WebUI, Jan, OpenCode and Codex, and how to check
+  whether a machine is blocked.
+
 - **API key for a proxy other machines can reach.** `VENICE_WEB_API_KEY` (or
   `VENICE_WEB_API_KEY_FILE`, first line of a `600` file) makes every endpoint
   ask for `Authorization: Bearer <key>` or `x-api-key` (constant-time compare,
