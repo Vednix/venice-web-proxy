@@ -18,7 +18,14 @@ import path from 'node:path'
 import { clerkBase, clerkVersion, defaultUserAgent, sessionFile } from './lib/config.mjs'
 import { findCookies, clientFromString } from './lib/cookies.mjs'
 import { findBrowsers, signInWithBrowser } from './lib/browser-signin.mjs'
-import { log, warn } from './lib/log.mjs'
+import { log } from './lib/log.mjs'
+
+// what a person reads after signing in: the [ok]/[i]/[!]/[x] marks of the doctor, no timestamps
+const tty = process.stdout.isTTY && !process.env.NO_COLOR
+const paint = (code, text) => (tty ? `\x1b[${code}m${text}\x1b[0m` : text)
+const done = (text) => console.log(`  ${paint(32, '[ok]')} ${text}`)
+const info = (text) => console.log(`  ${paint(90, `[i]  ${text}`)}`)
+const caution = (text) => console.log(`  ${paint(33, `[!]  ${text}`)}`)
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -92,7 +99,7 @@ async function main() {
   if (args.includes('--window')) {
     const browser = pickBrowser(flag('window'))
     const found = await signInWithBrowser(browser, {
-      onReady: () => log(`a ${browser.label} window is open: once you are signed in to your account there, close that window to continue.`),
+      onReady: () => info(`a ${browser.label} window is open: once you are signed in to your account there, close that window to continue.`),
     })
     options.cookie = found.client
     options.userAgent ??= found.userAgent
@@ -122,12 +129,12 @@ async function main() {
   renameSync(tmp, sessionFile)
   chmodSync(sessionFile, 0o600)
 
-  log(`signed in as ${email} (via ${source})`)
-  log(`session file: ${sessionFile}`)
-  warn('keep this file private: it contains a live session cookie.')
+  done(`signed in as ${email} (via ${source})`)
+  info(`sign-in file: ${sessionFile}`)
+  caution('keep this file private: it holds a live login cookie.')
 }
 
 main().catch((error) => {
-  warn(`login failed: ${error.message}`)
-  process.exit(1)
+  console.error(`  ${paint(31, `[x]  sign-in failed: ${error.message}`)}`)
+  process.exitCode = 1
 })

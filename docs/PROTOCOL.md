@@ -45,7 +45,18 @@ browser cookie jar                     your machine                Venice
   | same, `--tls-max 1.2` / Chrome cipher list / `--no-alpn` | 5/5 200 SSE each |
   | macOS curl with `--tlsv1.3` | exit 4 (not built in) |
 
-  Cloudflare rejects the stock OpenSSL ClientHello and nothing else about the request, so `tlsArgsFor()` adds `--tlsv1.3` when `curl --version` names OpenSSL as the backend in use and adds nothing otherwise. `VENICE_WEB_CURL_TLS_ARGS` replaces that choice (space separated, empty for none) in case the rule moves. A TLS-impersonating npm client (`wreq-js`) was proposed for this and is not needed.
+  **The rule moved on 2026-11-29** (Debian 12 VM, curl 7.88.1 / OpenSSL 3.0.13, behind a home IP whose Windows curl passes; one empty POST each, as `src/preflight.mjs` sends):
+
+  | client | result |
+  | --- | --- |
+  | defaults | 403 html |
+  | `--tlsv1.3` | 403 html |
+  | `--tls-max 1.2` | 403 html |
+  | `--tlsv1.3 --http2` | 403 html |
+  | `--tlsv1.3` with another Chrome user agent | 403 html |
+  | `--tlsv1.3 --curves X25519:P-256:P-384` | 1/1, then 5/5 **403 JSON** (the API itself refusing the empty request: Cloudflare let it through) |
+
+  Cloudflare rejects the stock OpenSSL ClientHello and nothing else about the request, so `tlsArgsFor()` adds `--tlsv1.3 --curves X25519:P-256:P-384` (before 2026-11-29: `--tlsv1.3` alone) when `curl --version` names OpenSSL as the backend in use and adds nothing otherwise. `VENICE_WEB_CURL_TLS_ARGS` replaces that choice (space separated, empty for none) in case the rule moves. A TLS-impersonating npm client (`wreq-js`) was proposed for this and is not needed.
 
   Headers never go on the command line, where `ps` would show the bearer token: they are written to a `0600` file in a fresh `0700` directory just before curl starts (`-H @file`) and removed once the response head arrives. The file holds nothing `session.json` does not already store with the same mode. They used to go over `/dev/fd/3`, which works on macOS only: Node's extra stdio pipes are sockets, Linux cannot reopen a socket through `/proc/self/fd/N`, and curl exited with code 26 before sending anything.
 * If a request still gets challenged, the proxy raises a `SignInError` which surfaces as **HTTP 401** with a "refresh the cookies" message.

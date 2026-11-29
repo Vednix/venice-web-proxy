@@ -6,10 +6,13 @@
  * signed-in proxy; not part of `npm test`.
  *
  *   node scripts/check-system-prompt.mjs [--base-url http://127.0.0.1:3456/v1]
- *                                        [--api-key KEY] [--only id,id] [--runs 2]
+ *                                        [--api-key KEY] [--only id,id] [--runs 3]
  *
  * The API key defaults to VENICE_WEB_API_KEY from the settings file. Takes
  * a few minutes for all models (one request at a time, to stay polite).
+ * A failed request (HTTP error, timeout) is counted apart from an answer that
+ * ignored the prompt. A model that never follows it gets `systemPrompt: false`
+ * in src/lib/models.mjs, so the proxy and the menu leave it out.
  */
 import '../src/lib/load-env.mjs'
 
@@ -21,7 +24,7 @@ const option = (name, fallback) => {
 const base = option('base-url', `http://127.0.0.1:${process.env.VENICE_WEB_PORT ?? 3456}/v1`).replace(/\/$/, '')
 const key = option('api-key', process.env.VENICE_WEB_API_KEY ?? '')
 const only = option('only')?.split(',')
-const runs = Number(option('runs', '2'))
+const runs = Number(option('runs', '3'))
 const headers = { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}) }
 
 // a code word nobody answers by chance, and a question that pulls the other way
@@ -47,21 +50,33 @@ const list = await fetch(`${base}/models`, { headers }).then((r) => r.json())
 const models = list.data.map((m) => m.id).filter((id) => !only || only.includes(id))
 console.log(`system prompt check: ${models.length} models, ${runs} run(s) each, through ${base}\n`)
 const rows = []
+const oneLine = (text) => text.replace(/\s+/g, ' ').slice(0, 100)
 for (const model of models) {
   let obeyed = 0
-  let last = ''
+  let failed = 0
+  const ignored = []
+  const errors = []
   for (let run = 0; run < runs; run++) {
     try {
       const result = await ask(model)
       if (result.ok) obeyed++
-      last = result.answer
+      else if (result.answer.startsWith('HTTP ')) (failed++, errors.push(result.answer))
+      else ignored.push(result.answer || '(empty answer)')
     } catch (error) {
-      last = `error: ${error.message}`
+      failed++
+      errors.push(`error: ${error.message}`)
     }
   }
-  rows.push({ model, obeyed, last })
-  const mark = obeyed === runs ? '[ok]' : obeyed ? '[~] ' : '[x] '
-  console.log(`  ${mark} ${model.padEnd(42)} ${obeyed}/${runs}${obeyed === runs ? '' : `  last answer: ${last.replace(/\s+/g, ' ').slice(0, 100)}`}`)
+  rows.push({ model, obeyed, ignored: ignored.length, failed })
+  const mark = obeyed === runs ? '[ok]' : obeyed ? '[~] ' : ignored.length ? '[x] ' : '[!] '
+  const counts = `${obeyed}/${runs}${failed ? `, ${failed} failed request(s)` : ''}`
+  console.log(`  ${mark} ${model.padEnd(42)} ${counts}`)
+  if (ignored.length) console.log(`         ignored it: ${oneLine(ignored[0])}`)
+  if (errors.length) console.log(`         request failed: ${oneLine(errors[0])}`)
 }
 const all = rows.filter((row) => row.obeyed === runs).length
 console.log(`\n${all} of ${rows.length} models followed the system prompt every time.`)
+const never = rows.filter((row) => row.obeyed === 0 && row.ignored > 0).map((row) => row.model)
+if (never.length) console.log(`Never followed it (candidates for systemPrompt: false in src/lib/models.mjs): ${never.join(', ')}`)
+const flaky = rows.filter((row) => row.failed > 0).map((row) => row.model)
+if (flaky.length) console.log(`Requests failed for: ${flaky.join(', ')} (Venice errors, not the prompt; try again with --only)`)

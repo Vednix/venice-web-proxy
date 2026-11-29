@@ -617,26 +617,32 @@ login_with_cookie() { # login_with_cookie cookie user-agent
 }
 
 paste_cookie() {
-  say ""
-  say "On a computer where you are signed in to venice.ai:"
-  say "  1. open https://venice.ai, press F12, pick the Network tab and reload the page"
-  say "  2. type tokens in the filter box and click the POST request to clerk.venice.ai"
-  say "     named tokens?... (it repeats every minute or so: wait for it if needed)"
-  say "  3. under Request Headers, copy the whole value of \"cookie\" (it holds __client=...)"
-  say "     and the value of \"user-agent\""
-  say "  (or: Application tab > Storage > Cookies > clerk.venice.ai > the Value of __client)"
-  say "The cookie is your venice.ai login: paste it only here and never share it."
+  section "Copy the login cookie from a browser signed in to venice.ai"
+  say "    ${C_CYAN}1)${C_OFF} open https://venice.ai, press F12, pick the Network tab and reload the page"
+  say "    ${C_CYAN}2)${C_OFF} type tokens in the filter box and click the POST request to clerk.venice.ai"
+  say "       named tokens?... ${C_DIM}(it repeats every minute or so: wait for it if needed)${C_OFF}"
+  say "    ${C_CYAN}3)${C_OFF} under Request Headers, copy the whole value of \"cookie\" (it holds __client=...)"
+  say "    ${C_CYAN}4)${C_OFF} copy the value of \"user-agent\" from the same list too"
+  say "  ${C_DIM}Or: Application tab > Storage > Cookies > clerk.venice.ai > the Value of __client.${C_OFF}"
+  say "  ${C_DIM}The whole cookie line, or only the __client value, both work.${C_OFF}"
+  warn "The cookie is your login: paste it only here and never share it."
   say ""
   attempt=0
   while [ "$attempt" -lt 3 ]; do
     attempt=$((attempt + 1))
     ask_secret "Cookie (hidden while you paste): "
     cookie=$REPLY
-    [ -n "$cookie" ] || { say "nothing pasted"; continue; }
+    [ -n "$cookie" ] || { note "nothing pasted"; continue; }
+    # hidden input shows nothing: say how much arrived, a cookie is long
+    if [ "${#cookie}" -lt 40 ]; then
+      warn "only ${#cookie} characters arrived; a login cookie is much longer. Paste it again."
+      continue
+    fi
+    note "received ${#cookie} characters"
     ask "User-Agent (Enter for a recent Chrome on Windows): " ""
     ua=$REPLY
     if login_with_cookie "$cookie" "$ua"; then return 0; fi
-    say "that did not work; try again (copy the cookie from a fresh request)"
+    warn "That did not work. Copy the cookie again from a fresh request and retry."
   done
   return 1
 }
@@ -745,6 +751,9 @@ latest_commit() {
   rm -f "$body"
 }
 
+# the update sign: [!] with the ! in red, the brackets in yellow
+update_mark() { printf '%s[%s!%s]%s' "$C_YELLOW" "$C_RED$C_BOLD" "$C_OFF$C_YELLOW" "$C_OFF"; }
+
 # available | current | norecord (installed before versions were recorded) | unknown
 update_state() {
   installed=$(installed_commit || true)
@@ -826,6 +835,14 @@ migrate_old_names() {
   if [ -z "${VENICE_WEB_CONFIG_DIR:-}" ] && [ "$CONFIG_DIR" = "$OLD_CONFIG_DIR" ]; then move_config=1; fi
   move_code=0
   if [ -z "${VENICE_WEB_INSTALL_DIR:-}" ] && [ -f "$OLD_INSTALL_DIR/src/proxy.mjs" ] && [ ! -e "$INSTALL_DIR" ]; then move_code=1; fi
+  # both folders exist: an old program may have written a newer sign-in into the old one
+  if [ -z "${VENICE_WEB_CONFIG_DIR:-}" ] && [ "$CONFIG_DIR" != "$OLD_CONFIG_DIR" ] && [ -f "$OLD_CONFIG_DIR/session.json" ] \
+    && { [ ! -f "$CONFIG_DIR/session.json" ] || [ "$OLD_CONFIG_DIR/session.json" -nt "$CONFIG_DIR/session.json" ]; }; then
+    if cp -p "$OLD_CONFIG_DIR/session.json" "$CONFIG_DIR/session.json" 2>/dev/null; then
+      chmod 600 "$CONFIG_DIR/session.json"
+      ok "took the newer sign-in from $OLD_CONFIG_DIR"
+    fi
+  fi
   [ "$OLD_SERVICE$move_config$move_code" != 000 ] || return 0
 
   say ""
@@ -998,8 +1015,8 @@ menu_status() {
   if autostart_on; then row "At boot" "${C_GREEN}starts automatically${C_OFF}"; else row "At boot" "${C_YELLOW}does not start${C_OFF}"; fi
   case "$UPDATE_STATE" in
     current) row Version "${C_GREEN}up to date${C_OFF}" ;;
-    available) row Version "${C_YELLOW}[?] a new version is available: pick 10 to update${C_OFF}" ;;
-    norecord) row Version "${C_DIM}unknown (update once and the menu tells you when a new version is out)${C_OFF}" ;;
+    available) row Version "$(update_mark) ${C_YELLOW}a new version is available: pick 10 to update${C_OFF}" ;;
+    norecord) row Version "${C_YELLOW}unknown: pick 10 to update once, then the menu tells you when a new version is out${C_OFF}" ;;
     *) row Version "${C_DIM}could not check for updates (no answer from GitHub)${C_OFF}" ;;
   esac
 }
@@ -1065,7 +1082,7 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     say "    9) Show the end of the log"
     section "Maintenance"
     if [ "$UPDATE_STATE" = available ]; then
-      printf '   %s10) Update to the latest version  [?] a new version is available%s\n' "$C_YELLOW" "$C_OFF"
+      say "   10) Update to the latest version  $(update_mark) ${C_YELLOW}a new version is available${C_OFF}"
     else
       say "   10) Update to the latest version ${C_DIM}(keeps the sign-in and the settings)${C_OFF}"
     fi

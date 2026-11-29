@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Linux gets past Cloudflare again.** On 2026-11-29 Cloudflare started
+  refusing the `--tlsv1.3` curl that passed before (403 "Attention
+  Required!" on every chat from a Debian VM whose Windows neighbour still
+  worked); `--tlsv1.3 --curves X25519:P-256:P-384` passes (5/5). An OpenSSL
+  curl now gets both flags (`OPENSSL_TLS_ARGS` in `src/lib/curl.mjs`);
+  `VENICE_WEB_CURL_TLS_ARGS` still replaces them. docs/PROTOCOL.md §1.
+- **`e2ee-gpt-oss-120b-p` removed**: Venice answers `modelNotFound` for it
+  (2026-11-29). 27 text models.
+- **System prompt only where it works.** A model flagged `systemPrompt:
+  false` gets no `VENICE_WEB_SYSTEM_PROMPT` and is not offered in *Set a
+  system prompt*. None carries the flag: every model followed a custom
+  system prompt in the 2026-11-29 check. `scripts/check-system-prompt.mjs`
+  runs 3 times per model, shows the answer that ignored the prompt, counts
+  failed requests apart and names candidates for the flag.
+- **The update sign is `[!]`** (red `!`, yellow text) in the menu line and
+  the Version row; a copy installed before versions were recorded says in
+  yellow to update once.
+- **Sign-in output looks like the rest**: `[ok]` / `[i]` / `[!]` / `[x]`
+  lines without timestamps, and the paste instructions on Linux match the
+  Windows ones (numbered steps, how many characters arrived).
+- **A newer sign-in in the old folder is kept.** When both the old
+  (`~/.config/opencode/venice-web`) and the new config folder exist, the
+  installers copy the old `session.json` over when it is newer (an old copy
+  of the program kept writing there).
+
 - **Set a system prompt from the menu.** Both menus gain *Set a system
   prompt* (Settings, option 6): for every model or one model, or remove
   one; `src/set-system-prompt.mjs` (`venice-web-system-prompt`) does it

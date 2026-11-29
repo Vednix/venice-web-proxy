@@ -56,6 +56,11 @@
  * keeps only the end of a longer prompt: the last ~36k tokens on DeepSeek
  * Uncensored, ~550k on DeepSeek 1017, ~580k on GLM 5.3 Flash.
  *
+ * `systemPrompt: false` marks a model that ignores a custom system prompt
+ * (`scripts/check-system-prompt.mjs`): the proxy adds no VENICE_WEB_SYSTEM_PROMPT
+ * to it and the menu does not offer it. Checked 2026-11-29, 2 runs each: every
+ * model followed it at least once, so none carries the flag yet.
+ *
  * Ids are the catalogue's own `id`s. Ids the catalogue renamed live on in
  * `MODEL_ALIASES` so existing OpenCode configs keep working until the next sync.
  */
@@ -87,7 +92,6 @@ export const MODELS = {
   'aion-labs-aion-3-0': { name: 'Aion 3.0 (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
   'aion-labs-aion-3-0-mini': { name: 'Aion 3.0 Mini (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
   'deepseek-ai-DeepSeek-V3.2': { name: 'DeepSeek V3.2 (web)', context: 160000, window: 40000, output: 32768, reasoning: true, vision: false },
-  'e2ee-gpt-oss-120b-p': { name: 'GPT OSS 120B TEE (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
   'e2ee-qwen3-6-35b-a3b': { name: 'Qwen 3.6 35B A3B FP8 TEE (web)', context: 32000, window: 20000, output: 4096, reasoning: true, vision: false },
   'e2ee-gemma-4-26b-a4b-uncensored-p': { name: 'Gemma 4 26B A4B Uncensored TEE (web)', context: 64000, window: 40000, output: 4096, reasoning: false, vision: false },
   'e2ee-qwen-2-5-7b-p': { name: 'Qwen 2.5 7B TEE (web)', context: 32000, window: 20000, output: 4096, reasoning: false, vision: false },
@@ -105,6 +109,9 @@ export function routeFor(id, override = 'auto') {
   if (override === 'agent' || override === 'classic') return override
   return MODELS[id]?.route === 'agent' ? 'agent' : 'classic'
 }
+
+/** Whether model `id` follows a custom system prompt (see `systemPrompt` above). */
+export const followsSystemPrompt = (id) => MODELS[id]?.systemPrompt !== false
 
 /** The model id Venice gets for `id`: a route variant's `upstream`, else `id`. */
 export const upstreamId = (id) => MODELS[id]?.upstream ?? id

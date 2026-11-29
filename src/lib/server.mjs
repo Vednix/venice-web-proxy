@@ -32,7 +32,7 @@ import {
   toVeniceRequest,
   withRetryReminder,
 } from './emulate.mjs'
-import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, resolveModelId, routeFor, staleConfigHint, upstreamId, windowFor } from './models.mjs'
+import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, followsSystemPrompt, resolveModelId, routeFor, staleConfigHint, upstreamId, windowFor } from './models.mjs'
 import {
   CLASSIC_PATH,
   answerStarted,
@@ -715,7 +715,10 @@ async function handleChat(req, res) {
   const requested = body.model
   body.model = resolveModelId(body.model)
   // VENICE_WEB_SYSTEM_PROMPT(_<MODEL>): only for requests without a system prompt of their own
-  const configured = configuredSystemPrompt([requested, body.model], process.env, (file) => readFileSync(file, 'utf8'))
+  // a model that ignores system prompts gets none (MODELS[id].systemPrompt === false)
+  const configured = followsSystemPrompt(body.model)
+    ? configuredSystemPrompt([requested, body.model], process.env, (file) => readFileSync(file, 'utf8'))
+    : { prompt: '' }
   if (configured.error && !promptWarned.has(configured.error)) {
     promptWarned.add(configured.error)
     warn(configured.error)

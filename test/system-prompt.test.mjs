@@ -48,3 +48,18 @@ test('withDefaultSystemPrompt: only when the app sent none of its own', () => {
   const body = { model: 'm', messages: [user] }
   assert.equal(withDefaultSystemPrompt(body, ''), body)
 })
+
+test('followsSystemPrompt: only a model flagged systemPrompt: false is left out', async () => {
+  const { MODELS, followsSystemPrompt } = await import('../src/lib/models.mjs')
+  for (const id of Object.keys(MODELS)) assert.equal(followsSystemPrompt(id), MODELS[id].systemPrompt !== false, id)
+  assert.equal(followsSystemPrompt('not-a-model'), true)
+  const id = Object.keys(MODELS)[0]
+  const saved = MODELS[id].systemPrompt
+  MODELS[id].systemPrompt = false
+  try {
+    assert.equal(followsSystemPrompt(id), false)
+  } finally {
+    if (saved === undefined) delete MODELS[id].systemPrompt
+    else MODELS[id].systemPrompt = saved
+  }
+})

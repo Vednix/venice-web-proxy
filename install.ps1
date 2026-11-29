@@ -104,6 +104,12 @@ function Row([string]$Label, [string]$Value, [string]$Color = 'White', [string]$
   if ($Note) { Write-Host $Value -ForegroundColor $Color -NoNewline; Write-Host "   $Note" -ForegroundColor DarkGray }
   else { Write-Host $Value -ForegroundColor $Color }
 }
+# the update sign: [!] with the ! in red, the brackets in yellow
+function Write-UpdateMark {
+  Write-Host '[' -ForegroundColor Yellow -NoNewline
+  Write-Host '!' -ForegroundColor Red -NoNewline
+  Write-Host ']' -ForegroundColor Yellow -NoNewline
+}
 function Option([string]$Key, [string]$Text, [string]$Hint = '') {
   Write-Host "    $Key) " -ForegroundColor Cyan -NoNewline
   Write-Host $Text -NoNewline
@@ -153,6 +159,7 @@ function Write-NodeLine($Line) {
   if ($text -match '^\[ok\]\s*(.*)$') { Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host $Matches[1] }
   elseif ($text -match '^\[x\]\s*(.*)$') { Write-Host '  [x]  ' -ForegroundColor Red -NoNewline; Write-Host $Matches[1] -ForegroundColor Red }
   elseif ($text -match '^\[i\]\s*(.*)$') { Dim "[i]  $($Matches[1])" }
+  elseif ($text -match '^\[!\]\s*(.*)$') { Write-Host "  [!]  $($Matches[1])" -ForegroundColor Yellow }
   # the format of older versions (an installed copy not updated yet)
   elseif ($text -match '^ok\s+(.*)$') { Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host $Matches[1] }
   elseif ($text -match '^FAIL\s+(.*)$') { Write-Host '  [x]  ' -ForegroundColor Red -NoNewline; Write-Host $Matches[1] -ForegroundColor Red }
@@ -720,7 +727,19 @@ function Invoke-Sync {
 # The settings folder from before the rename moves to .config\venice-web-proxy
 # (the proxy must be stopped: Windows cannot move a folder with an open file).
 function Move-OldConfig {
-  if ($env:VENICE_WEB_CONFIG_DIR -or $ConfigDir -ne $OldConfigDir -or (Test-Path $NewConfigDir)) { return }
+  if ($env:VENICE_WEB_CONFIG_DIR) { return }
+  # both folders exist: an old program may have written a newer sign-in into the old one
+  $oldSession = Join-Path $OldConfigDir 'session.json'
+  if ($ConfigDir -ne $OldConfigDir -and (Test-Path $oldSession)) {
+    $newer = -not (Test-Path $SessionFile) -or ((Get-Item $oldSession).LastWriteTime -gt (Get-Item $SessionFile).LastWriteTime)
+    if ($newer) {
+      try {
+        Copy-Item -LiteralPath $oldSession -Destination $SessionFile -Force -ErrorAction Stop
+        Ok "took the newer sign-in from $OldConfigDir"
+      } catch { }
+    }
+  }
+  if ($ConfigDir -ne $OldConfigDir -or (Test-Path $NewConfigDir)) { return }
   try {
     Move-Item -LiteralPath $OldConfigDir -Destination $NewConfigDir -ErrorAction Stop
     $script:ConfigDir = $NewConfigDir
@@ -841,8 +860,11 @@ function Show-Menu {
   if (-not $script:UpdateState) { $script:UpdateState = Get-UpdateState }
   switch ($script:UpdateState) {
     'current' { Row 'Version' 'up to date' 'Green' }
-    'available' { Row 'Version' '[?] a new version is available: pick 10 to update' 'Yellow' }
-    'norecord' { Row 'Version' 'unknown (update once and the menu tells you when a new version is out)' 'DarkGray' }
+    'available' {
+      Write-Host ('   {0,-12}' -f 'Version') -ForegroundColor DarkGray -NoNewline
+      Write-UpdateMark; Write-Host ' a new version is available: pick 10 to update' -ForegroundColor Yellow
+    }
+    'norecord' { Row 'Version' 'unknown: pick 10 to update once, then the menu tells you when a new version is out' 'Yellow' }
     default { Row 'Version' 'could not check for updates (no answer from GitHub)' 'DarkGray' }
   }
   Section 'Use it'
@@ -859,7 +881,8 @@ function Show-Menu {
   Option '9' 'Show the end of the log'
   Section 'Maintenance'
   if ($script:UpdateState -eq 'available') {
-    Write-Host '    10) ' -ForegroundColor Yellow -NoNewline; Write-Host 'Update to the latest version  [?] a new version is available' -ForegroundColor Yellow
+    Write-Host '    10) ' -ForegroundColor Cyan -NoNewline; Write-Host 'Update to the latest version  ' -NoNewline
+    Write-UpdateMark; Write-Host ' a new version is available' -ForegroundColor Yellow
   } else { Option '10' 'Update to the latest version' '(keeps the sign-in and the settings)' }
   Option '11' 'Uninstall'
   Write-Host ''

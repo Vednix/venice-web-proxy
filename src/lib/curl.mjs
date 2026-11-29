@@ -52,22 +52,31 @@ export function findCurl() {
  * Extra TLS flags for a curl build, from its `curl --version` text.
  *
  * Cloudflare blocks the ClientHello of a stock OpenSSL curl on the inference
- * route, and lets the same request through once it offers TLS 1.3 only.
- * Measured 2026-11-16 from one IP (a Linux VM behind the Mac that passes):
+ * route, and lets the same request through once it offers TLS 1.3 only with
+ * a short list of key-exchange groups. Measured 2026-11-16 from one IP (a
+ * Linux VM behind the Mac that passes):
  *
  *   Ubuntu 24.04, curl 8.5.0 / OpenSSL 3.0.13            0/5   403 html
  *   same curl with --tlsv1.3                             5/5   200 SSE
  *   macOS curl 8.7.1 (LibreSSL / SecureTransport)        5/5   200 SSE
  *   macOS curl with --tlsv1.3                            exit 4 (not built in)
  *
- * So only OpenSSL builds get the flag. `VENICE_WEB_CURL_TLS_ARGS` replaces the
+ * On 2026-11-29 the rule moved (Debian 12, curl 7.88.1 / OpenSSL 3.0.13, a
+ * home IP whose Windows curl passes): --tlsv1.3 alone, no flag, --tls-max 1.2
+ * and --http2 all got the 403 page; --tlsv1.3 --curves X25519:P-256:P-384
+ * reached the API. Hence both flags.
+ *
+ * So only OpenSSL builds get the flags. `VENICE_WEB_CURL_TLS_ARGS` replaces the
  * choice (space separated; an empty value sends no extra flags).
  */
+/** The flags an OpenSSL curl gets (see `tlsArgsFor()`). */
+export const OPENSSL_TLS_ARGS = ['--tlsv1.3', '--curves', 'X25519:P-256:P-384']
+
 export function tlsArgsFor(versionText, override = process.env.VENICE_WEB_CURL_TLS_ARGS) {
   if (override !== undefined) return override.split(/\s+/).filter(Boolean)
   const first = String(versionText).split('\n')[0]
   // ` OpenSSL/3.x` is the backend in use; `(OpenSSL)` would only be an alternative
-  return / OpenSSL\/\d/.test(first) ? ['--tlsv1.3'] : []
+  return / OpenSSL\/\d/.test(first) ? [...OPENSSL_TLS_ARGS] : []
 }
 
 /** The extra TLS flags for the curl that `findCurl()` picked. */

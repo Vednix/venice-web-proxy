@@ -18,7 +18,7 @@
 import './lib/load-env.mjs'
 import { createInterface } from 'node:readline'
 import { envFilePath, writeEnvValues } from './lib/env.mjs'
-import { MODELS } from './lib/models.mjs'
+import { MODELS, followsSystemPrompt } from './lib/models.mjs'
 import { SYSTEM_PROMPT_KEY, systemPromptKey } from './lib/system-prompt.mjs'
 
 const BACK = 3
@@ -37,6 +37,9 @@ const prompt = (question, hint) => `  ${paint(1, `> ${question}`)}${hint ? ` ${d
 const short = (text) => (text.length > 70 ? `${text.slice(0, 67)}...` : text)
 
 const ids = Object.keys(MODELS)
+// models that ignore a custom system prompt are not offered (scripts/check-system-prompt.mjs)
+const choosable = ids.filter(followsSystemPrompt)
+const skipped = ids.filter((id) => !followsSystemPrompt(id))
 
 /** A value as the settings file keeps it: quotes around it would be taken off on reading. */
 const asSetting = (text) => {
@@ -90,13 +93,14 @@ async function askPrompt(rl, label) {
 }
 
 async function pickModel(rl) {
-  ids.forEach((id, i) => {
+  choosable.forEach((id, i) => {
     const value = process.env[systemPromptKey(id)]
     console.log(`   ${paint(96, `${String(i + 1).padStart(2)})`)} ${id}${value ? `  ${dim(short(value))}` : ''}`)
   })
+  if (skipped.length) console.log(dim(`  Not listed (they ignore a system prompt): ${skipped.join(', ')}`))
   const answer = (await rl.question(prompt('Model number', 'Enter: back'))).trim()
   const index = Number(answer) - 1
-  return Number.isInteger(index) && index >= 0 && index < ids.length ? ids[index] : null
+  return Number.isInteger(index) && index >= 0 && index < choosable.length ? choosable[index] : null
 }
 
 async function ask() {
@@ -105,7 +109,7 @@ async function ask() {
     show()
     const { general, perModel } = current()
     section('What do you want to do?')
-    option(1, 'Set the prompt for every model')
+    option(1, 'Set the prompt for every model', skipped.length ? `(except the ${skipped.length} that ignore one)` : '')
     option(2, 'Set the prompt for one model', '(wins over the one for every model)')
     if (general || perModel.length) option(3, 'Remove a prompt')
     option(0, 'Back', '(change nothing)')
@@ -147,6 +151,7 @@ async function main() {
   if (args.includes('--list')) return show()
   const model = flag('model')
   if (model !== undefined && !MODELS[model]) throw new Error(`unknown model: ${model}`)
+  if (model && !followsSystemPrompt(model) && !args.includes('--remove')) throw new Error(`${model} ignores a custom system prompt (docs/MODELS.md); the proxy adds none to it`)
   const key = model ? systemPromptKey(model) : SYSTEM_PROMPT_KEY
   if (args.includes('--remove')) return save({ [key]: null })
   const text = model ? args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--model').join(' ') : flag('all')

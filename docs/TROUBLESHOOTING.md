@@ -38,7 +38,7 @@ launchctl kickstart -k gui/$(id -u)/venice-web-proxy   # macOS: restart the serv
 systemctl --user restart venice-web-proxy               # Linux
 ```
 
-If the message says `(fetch)`, the request went through Node's own HTTP client, which Cloudflare blocks on the inference route. Install `curl` (or point `VENICE_WEB_CURL` at one) and leave `VENICE_WEB_TRANSPORT` unset. If it says `(curl)` and fresh cookies do not help, read `docs/PROTOCOL.md` §1: Venice may have changed what its Cloudflare rule looks at. On Linux the proxy already asks an OpenSSL curl for TLS 1.3 only, which is what gets it past the rule today; if that stops working, try `VENICE_WEB_CURL_TLS_ARGS="--tls-max 1.2"` (also measured to pass) and restart the proxy.
+If the message says `(fetch)`, the request went through Node's own HTTP client, which Cloudflare blocks on the inference route. Install `curl` (or point `VENICE_WEB_CURL` at one) and leave `VENICE_WEB_TRANSPORT` unset. If it says `(curl)` and fresh cookies do not help, read `docs/PROTOCOL.md` §1: Venice may have changed what its Cloudflare rule looks at. On Linux the proxy already asks an OpenSSL curl for TLS 1.3 with three key-exchange groups (`--tlsv1.3 --curves X25519:P-256:P-384`), which is what gets it past the rule today (TLS 1.3 alone stopped passing on 2026-11-29); if that stops working, try other flags with `VENICE_WEB_CURL_TLS_ARGS="..."` and restart the proxy. `docs/PROTOCOL.md` §1 has a one-line test that tries several flag sets without signing in.
 
 `curl exited with code 26` ("error encountered when reading a file") on Linux means an old copy of the proxy that passed headers over `/dev/fd/3`; update it.
 
