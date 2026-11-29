@@ -18,6 +18,10 @@
     -Yes              no questions
     -Status | -Logs | -Update | -Uninstall [-Purge]
 
+  OpenCode on this computer, proxy on another one (nothing is installed here
+  but the OpenCode settings):
+    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.ps1))) -ConnectTo http://SERVER:3456/v1
+
   ASCII only: Windows PowerShell 5.1 reads a script file without a BOM as ANSI.
 #>
 [CmdletBinding()]
@@ -33,6 +37,7 @@ param(
   [switch]$Status,
   [switch]$Logs,
   [switch]$Update,
+  [string]$ConnectTo = '',
   [switch]$Uninstall,
   [switch]$Purge
 )
@@ -659,6 +664,42 @@ function Complete-Install {
   Write-Host 'Later: Start menu > "Venice Web Proxy" (sign in, settings, update, uninstall).'
 }
 
+# OpenCode here, proxy elsewhere: only the OpenCode settings are written,
+# from a temporary download. Run it again after an update of the proxy.
+function Connect-OpenCode([string]$Url) {
+  $base = $Url.TrimEnd('/')
+  if ($base -notmatch '^https?://') { $base = "http://$base" }
+  if ($base -notmatch '/v1$') { $base = "$base/v1" }
+  Banner
+  Say "Connects OpenCode on this computer to the proxy at $base."
+  Step '1/3' 'Node.js'
+  Install-Node
+  Step '2/3' 'The proxy'
+  $key = $ApiKey
+  if (-not $key -and $Interactive) { $key = Ask 'API key of that proxy (Enter if it has none)' '' }
+  $headers = @{}
+  if ($key) { $headers['Authorization'] = "Bearer $key" }
+  try {
+    $models = Invoke-RestMethod -UseBasicParsing -TimeoutSec 10 -Uri "$base/models" -Headers $headers
+    Ok "the proxy answers: $(@($models.data).Count) models"
+  } catch {
+    $status = $null
+    try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+    if ($status -eq 401) { Fail 'the proxy refused the API key; copy it again from the proxy computer (menu > Show how to connect your apps)' }
+    Fail "no answer from $base ($($_.Exception.Message)); check the address, that the proxy runs, and the firewall on that computer"
+  }
+  Step '3/3' 'OpenCode'
+  $source = Get-Source
+  $arguments = @((Join-Path $source 'src\sync.mjs'), '--base-url', $base, '--config', $OpenCodeConfig)
+  if ($key) { $arguments += @('--api-key', $key) }
+  if (-not $Interactive -or (AskYesNo 'Make a Venice model the OpenCode default?' $true)) { $arguments += '--default' }
+  $code = Invoke-Node -Arguments $arguments
+  if ($code -ne 0) { Fail 'could not write the OpenCode settings' }
+  Write-Host ''
+  Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host 'All done. Restart OpenCode and pick a venice-web model.' -ForegroundColor Green
+  Dim 'After the proxy is updated, run this command again so OpenCode learns new models and limits.'
+}
+
 function Show-Menu {
   $account = Get-Account
   Banner
@@ -735,6 +776,7 @@ function Wait-ProxyOnce {
 }
 
 function Main {
+  if ($ConnectTo) { Connect-OpenCode $ConnectTo; return }
   if ($Uninstall) { Get-NodeMajor | Out-Null; Remove-Proxy ([bool]$Purge); return }
   if ($Logs) { Show-Log; return }
   if ($Status) { Show-Details; return }

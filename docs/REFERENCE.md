@@ -30,6 +30,7 @@ Full details, including the exact request/response shapes and the tool-emulation
 | --- | --- |
 | `./install.sh` | macOS/Linux: install, or the menu when it is installed (`--help` for the options) |
 | `install.ps1` | Windows: install, or the menu when it is installed (Start menu: Venice Web Proxy) |
+| `./install.sh --connect URL` / `install.ps1 -ConnectTo URL` | OpenCode on this computer, proxy on another: writes only the OpenCode provider for that proxy (asks for its API key, checks that it answers) |
 | `node src/proxy.mjs` | run the proxy in the foreground |
 | `node src/preflight.mjs` | does Cloudflare let this machine reach Venice? (exit 0 ok, 1 blocked, 2 unknown) |
 | `node src/login.mjs` | (re)read the browser cookie and store the session (macOS, Linux) |

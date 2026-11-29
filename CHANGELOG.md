@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **OpenCode on another computer in one line.** `install.sh --connect URL`
+  and `install.ps1 -ConnectTo URL` ask for the proxy's API key, check that
+  the proxy answers (and that the key is right), and write OpenCode's
+  provider from a temporary download; nothing else is installed. The README
+  no longer asks anyone to download the repository by hand, and the server
+  steps name the right sign-in option.
+
 - **Windows installer, third round.** The install ends with "All done" or a
   highlighted NEXT STEP (sign in now?) instead of just stopping; uninstall
   lists what it removed and ends with "Venice Web Proxy is uninstalled". A

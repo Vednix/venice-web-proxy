@@ -43,6 +43,10 @@ Sign in to venice.ai
   --cookie-file F    read the cookie from the first line of F
   --ua "UA"          that browser's User-Agent (recommended with --cookie)
 
+OpenCode here, proxy on another computer (installs nothing else)
+  --connect URL      write OpenCode's venice-web provider for the proxy at URL
+                     (http://SERVER:3456/v1); asks for its API key, or --api-key
+
 Other
   --skip-check       install even if Cloudflare blocks this machine
   --sync / --no-sync write (or not) the provider into opencode.json
@@ -84,6 +88,7 @@ OPT_PORT=""
 OPT_KEY=""
 OPT_COOKIE=""
 OPT_UA=""
+OPT_CONNECT=""
 ARGC=$#
 
 say() { printf '%s\n' "$@"; }
@@ -96,7 +101,7 @@ while [ $# -gt 0 ]; do
     --*=*) name=${1%%=*}; value=${1#*=}; shift; set -- "$name" "$value" "$@"; continue ;;
   esac
   case "$1" in
-    --host|--port|--api-key|--cookie|--cookie-file|--ua)
+    --host|--port|--api-key|--cookie|--cookie-file|--ua|--connect)
       [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --host) OPT_HOST=$2 ;;
@@ -105,6 +110,7 @@ while [ $# -gt 0 ]; do
         --cookie) OPT_COOKIE=$2 ;;
         --cookie-file) [ -r "$2" ] || die "cannot read $2"; OPT_COOKIE=$(sed -n 1p "$2") ;;
         --ua) OPT_UA=$2 ;;
+        --connect) ACTION=connect; OPT_CONNECT=$2 ;;
       esac
       shift ;;
     --public) OPT_HOST=0.0.0.0 ;;
@@ -497,6 +503,39 @@ NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 [ "$NODE_MAJOR" -ge 22 ] || die "node 22+ is required (found $(node -v)); on Debian/Ubuntu use NodeSource"
 NODE_BIN=$(command -v node)
 have curl || die "curl is required: the proxy reaches Venice through it (apt install curl)"
+
+# ------------------------------------------------------------------- connect
+
+# OpenCode here, the proxy on another computer: only opencode.json changes,
+# from a temporary download. Run it again after the proxy is updated.
+connect_opencode() {
+  base=${OPT_CONNECT%/}
+  case "$base" in http://*|https://*) ;; *) base="http://$base" ;; esac
+  case "$base" in */v1) ;; *) base="$base/v1" ;; esac
+  say "Connecting OpenCode on this computer to the proxy at $base"
+  key=$OPT_KEY
+  if [ -z "$key" ] && [ "$TTY" = 1 ]; then ask "API key of that proxy (Enter if it has none): " ""; key=$REPLY; fi
+  if ! answer=$(VW_URL="$base/models" VW_KEY="$key" node -e '
+    const headers = process.env.VW_KEY ? { authorization: `Bearer ${process.env.VW_KEY}` } : {}
+    fetch(process.env.VW_URL, { headers, signal: AbortSignal.timeout(10000) })
+      .then(async (r) => { if (r.status === 401) { console.log("the proxy refused the API key"); process.exit(1) }
+        const body = await r.json(); console.log(`the proxy answers: ${body.data?.length ?? 0} models`) })
+      .catch((e) => { console.log(`no answer (${e.cause?.code || e.cause?.errors?.[0]?.code || e.message}): check the address, that the proxy runs, and the firewall there`); process.exit(1) })'); then
+    die "$answer"
+  fi
+  say "$answer"
+  have git || die "git is required to download the code (apt install git)"
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  git clone --depth 1 "$REPO_URL" "$tmp" >/dev/null 2>&1 || die "could not clone $REPO_URL"
+  set -- "$tmp/src/sync.mjs" --base-url "$base" --config "$CONFIG_FILE"
+  [ -n "$key" ] && set -- "$@" --api-key "$key"
+  if [ "$DEFAULT" = 1 ] || { [ "$TTY" = 1 ] && yesno "Make a Venice model the OpenCode default? [Y/n] " y; }; then set -- "$@" --default; fi
+  node "$@"
+  say "" "Done. Restart OpenCode and pick a venice-web model." "After the proxy is updated, run this command again so OpenCode learns new models and limits."
+}
+
+if [ "$ACTION" = connect ]; then connect_opencode; exit 0; fi
 
 # ------------------------------------------------------------------- menu
 

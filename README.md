@@ -47,7 +47,7 @@ Open a terminal and run:
 curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
 ```
 
-You need **Node.js 22 or newer**, `curl` and `git` (macOS: `brew install node`; on Debian/Ubuntu the packaged Node is too old, use [NodeSource](https://github.com/nodesource/distributions)). It asks the same questions as on Windows. If you are signed in to venice.ai in Brave, Chrome, Edge or Chromium on that computer, the installer reads the login from the browser by itself. It runs the proxy as a background service (launchd or systemd) and, when OpenCode is installed, adds the models to it. Run the same command again, or `sh ~/.local/share/opencode-venice-web/install.sh`, for the menu.
+You need **Node.js 22 or newer**, `curl` and `git` (macOS: `brew install node`; on Debian/Ubuntu the packaged Node is too old, use [NodeSource](https://github.com/nodesource/distributions)). It asks the same questions as on Windows, and signs you in with a browser window or reads the login from a browser on that computer where you are already signed in to venice.ai (Brave, Chrome, Edge, Chromium). It runs the proxy as a background service (launchd or systemd) and, when OpenCode is installed, adds the models to it. Run the same command again, or `sh ~/.local/share/opencode-venice-web/install.sh`, for the menu.
 
 ### A server for other devices (VPS, home server)
 
@@ -56,7 +56,7 @@ Install the proxy once on a server, use it from any computer or phone. The serve
 1. Log in to the server over SSH as a **normal user** (not root), with Node.js 22+, `curl` and `git` installed.
 2. Run the macOS/Linux command above and answer:
    - *Who will use the proxy?* **2, other computers too.** It listens on all network interfaces and gets a random API key.
-   - *Sign in:* **2, paste the cookie** (see [Signing in](#signing-in)).
+   - *Sign in:* **3, paste the cookie**, the default on a server (see [Signing in](#signing-in)).
    - *Keep the proxy running after you log out?* **Yes.**
 3. Open the port in the firewall, ideally only for the devices that use it: `sudo ufw allow from <your IP> to any port 3456 proto tcp`. On a cloud server, also in the provider's firewall.
 
@@ -96,11 +96,28 @@ Every app needs two values, which the installer shows at the end (and the menu s
 | **Open WebUI** | Admin Panel → Settings → Connections → OpenAI API → add a connection with the base URL and the key. The models show up in the model picker. |
 | **Jan** | Settings → model providers → add an OpenAI-compatible provider with the base URL and the key, then add the models you want, for example `deepseek-v4-1-flash-uncensored`. |
 | **OpenCode** (same computer) | The installer adds the `venice-web` provider; restart OpenCode and pick `venice-web/deepseek-v4-1-flash-uncensored`. |
-| **OpenCode** (another computer) | Download this repository there and run `node src/sync.mjs --base-url http://<server>:3456/v1 --api-key <key> --default`. It writes every model with its real limits. |
-| **Codex** | See below. |
+| **OpenCode** (another computer) | Run the command for that computer from [OpenCode on another computer](#opencode-on-another-computer). |
+| **Codex** | See [Codex](#codex) below. |
 | **Anything else** | Any OpenAI client or library: `base_url` = the base URL, `api_key` = the key. |
 
-Codex, in `~/.codex/config.toml`:
+### OpenCode on another computer
+
+When the proxy runs on one computer and OpenCode on another, run this on the OpenCode computer. It installs nothing but OpenCode's settings (every model with its real limits), asks for the proxy's API key and checks that the proxy answers:
+
+- **Windows** (PowerShell):
+  ```powershell
+  & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.ps1))) -ConnectTo http://<proxy computer>:3456/v1
+  ```
+- **macOS / Linux:**
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh -s -- --connect http://<proxy computer>:3456/v1
+  ```
+
+Run it again after the proxy is updated, so OpenCode learns about new models and limits.
+
+### Codex
+
+In `~/.codex/config.toml`:
 
 ```toml
 model = "deepseek-v4-1-flash-uncensored"
@@ -137,11 +154,11 @@ Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IM
 - **Windows:** Start menu → **Venice Web Proxy** → *Update* or *Uninstall*.
 - **macOS / Linux:** run the install command again (or `sh ~/.local/share/opencode-venice-web/install.sh`) and pick *Update* or *Uninstall*. Without questions: `--yes`, `--uninstall`, `--status`, `--logs`; `--help` lists everything.
 
-Updating keeps your sign-in and settings. If OpenCode runs on another computer, run `node src/sync.mjs` there after an update so it learns about new models and limits.
+Updating keeps your sign-in and settings. If OpenCode runs on another computer, run [its command](#opencode-on-another-computer) there again after an update so it learns about new models and limits.
 
 ## Is my connection blocked?
 
-Venice is behind Cloudflare, which refuses some internet addresses (datacenters and VPNs more often than home connections). The installer checks this first. To check by hand, with the repository downloaded: `node src/preflight.mjs` prints **ok**, **BLOCKED** or **unknown**. Without it, on macOS/Linux:
+Venice is behind Cloudflare, which refuses some internet addresses (datacenters and VPNs more often than home connections). The installer checks this first, and *Diagnose a problem* in the menu checks it again. To check a computer without installing anything, on macOS/Linux:
 
 ```sh
 curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.3) \
@@ -165,10 +182,10 @@ The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Troubleshooting
 
-- **Something stopped working:** open the menu (Windows: **Venice Web Proxy** in the Start menu; macOS and Linux: run the installer again) and pick *Diagnose a problem*. It checks the connection to Venice (a blocked IP), whether the venice.ai login still works (signed out), whether the proxy is running and the API key, and says what to do for each problem it finds. Without the menu: `node src/doctor.mjs`.
+- **Something stopped working:** open the menu (Windows: **Venice Web Proxy** in the Start menu; macOS and Linux: run the installer again) and pick *Diagnose a problem*. It checks the connection to Venice (a blocked IP), whether the venice.ai login still works (signed out), whether the proxy is running and the API key, and says what to do for each problem it finds. Without the menu: `node ~/.local/share/opencode-venice-web/src/doctor.mjs` (Windows: `node $env:LOCALAPPDATA\venice-web-proxy\src\doctor.mjs`).
 - **"refresh the cookies" / HTTP 401:** your login expired; menu → *Sign in again*.
 - **"Attention Required!" / HTTP 403:** Cloudflare blocks the connection; see [Is my connection blocked?](#is-my-connection-blocked).
-- **An app shows old models or limits:** update, then (OpenCode on another computer) run the sync there.
+- **An app shows old models or limits:** update, then (OpenCode on another computer) run [its command](#opencode-on-another-computer) there again.
 
 More: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
