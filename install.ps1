@@ -240,14 +240,18 @@ function Set-Settings([bool]$AskQuestions) {
 
 # ------------------------------------------------------------------ proxy process and autostart
 
-function Stop-Proxy {
+# The launcher loop and the node process it restarts.
+function Get-ProxyProcesses {
   $proxyPath = Join-Path $InstallDir 'src\proxy.mjs'
   $processes = Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='powershell.exe'" -ErrorAction SilentlyContinue
+  return @($processes | Where-Object { $_.CommandLine -and (([string]$_.CommandLine).Contains($proxyPath) -or ([string]$_.CommandLine).Contains($Launcher)) })
+}
+
+function Stop-Proxy {
+  # the launcher first, or it starts node again
+  $processes = Get-ProxyProcesses | Sort-Object { if ($_.Name -eq 'powershell.exe') { 0 } else { 1 } }
   foreach ($process in $processes) {
-    $line = [string]$process.CommandLine
-    if ($line -and ($line.Contains($proxyPath) -or $line.Contains($Launcher))) {
-      try { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue } catch {}
-    }
+    try { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue } catch {}
   }
 }
 
@@ -297,7 +301,7 @@ function Set-Autostart([bool]$AskQuestions, [bool]$WasInstalled) {
   elseif ($WasInstalled) { $enable = Test-Autostart }
   else { $enable = $true }
   if ($enable) { Register-Autostart; Ok 'starts by itself when you sign in to Windows' }
-  else { Disable-Autostart; Ok 'does not start with Windows: open "Venice Web Proxy" in the Start menu and pick "Restart the proxy" to start it' }
+  else { Disable-Autostart; Ok 'does not start with Windows: open "Venice Web Proxy" in the Start menu and pick "Start or restart the proxy" to start it' }
 }
 
 function Start-Proxy {
@@ -712,7 +716,8 @@ function Show-Menu {
   $menuPort = Get-Setting 'VENICE_WEB_PORT'; if (-not $menuPort) { $menuPort = '3456' }
   Write-Host '   Address    ' -ForegroundColor DarkGray -NoNewline; Write-Host "${menuHost}:$menuPort" -ForegroundColor White
   Write-Host '   Running    ' -ForegroundColor DarkGray -NoNewline
-  if (Wait-ProxyOnce) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
+  $running = Wait-ProxyOnce
+  if ($running) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
   $autostart = Test-Autostart
   Write-Host '   Autostart  ' -ForegroundColor DarkGray -NoNewline
   if ($autostart) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
@@ -721,11 +726,12 @@ function Show-Menu {
   Option '2' 'Sign in again'
   Option '3' 'Change who can use it' '(this computer / other devices, port, API key)'
   Option '4' 'Update to the latest version' '(keeps the sign-in and the settings)'
-  Option '5' 'Restart the proxy'
-  if ($autostart) { Option '6' 'Stop starting it with Windows' } else { Option '6' 'Start it by itself when I sign in to Windows' }
-  Option '7' 'Show the end of the log'
-  Option '8' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '9' 'Uninstall'
+  Option '5' 'Start or restart the proxy'
+  Option '6' 'Stop the proxy' '(until you start it again or sign in to Windows with autostart on)'
+  if ($autostart) { Option '7' 'Stop starting it with Windows' } else { Option '7' 'Start it by itself when I sign in to Windows' }
+  Option '8' 'Show the end of the log'
+  Option '9' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
+  Option '10' 'Uninstall'
   Option '0' 'Quit'
   switch (Ask 'Choose' '1') {
     '1' { Show-Details }
@@ -738,12 +744,16 @@ function Show-Menu {
     '4' { Install-All $false $false }
     '5' { Restart-Proxy }
     '6' {
+      if ($running -or (Get-ProxyProcesses)) { Stop-Proxy; Ok 'the proxy is stopped; your apps get no answer until you start it again (5)' }
+      else { Dim 'the proxy was not running' }
+    }
+    '7' {
       if ($autostart) { Disable-Autostart; Ok 'it no longer starts with Windows (it keeps running until you sign out)' }
       else { Register-Autostart; Ok 'it starts by itself when you sign in to Windows' }
     }
-    '7' { Show-Log }
-    '8' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
-    '9' {
+    '8' { Show-Log }
+    '9' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '10' {
       $removeData = Confirm-Uninstall
       if ($null -ne $removeData) {
         Remove-Proxy $removeData

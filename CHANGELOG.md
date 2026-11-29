@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Stop the proxy from the menu.** Both installer menus gain "Stop the
+  proxy" next to "Start or restart the proxy". On Windows it stops the
+  launcher loop before node, so nothing restarts it; on Linux it is a plain
+  `systemctl --user stop` (the service stays enabled), on macOS a launchd
+  bootout (loaded again at the next login).
+
 - **OpenCode on another computer in one line.** `install.sh --connect URL`
   and `install.ps1 -ConnectTo URL` ask for the proxy's API key, check that
   the proxy answers (and that the key is right), and write OpenCode's

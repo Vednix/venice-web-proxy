@@ -270,6 +270,18 @@ start_service() {
 
 service_installed() { [ -f "$PLIST" ] || [ -f "$UNIT" ]; }
 
+# Stops the proxy but keeps the service set up: it starts again from the menu
+# or at the next login/boot (stop_service, for uninstalling, also disables it).
+pause_service() {
+  service_installed || { say "no background service installed"; return 0; }
+  if is_macos; then
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  else
+    systemctl --user stop "$LABEL.service" || warn "could not stop $LABEL"
+  fi
+  say "the proxy is stopped; \"Start or restart the proxy\" in this menu starts it again"
+}
+
 restart_service() {
   service_installed || { say "no background service installed; restart the proxy yourself"; return 0; }
   if is_macos; then
@@ -553,9 +565,10 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
   say "  2) Sign in again"
   say "  3) Change who can reach it (address, port, API key)"
   say "  4) Diagnose a problem (signed out, blocked connection, not running...)"
-  say "  5) Restart the proxy"
-  say "  6) Show the end of the log"
-  say "  7) Uninstall"
+  say "  5) Start or restart the proxy"
+  say "  6) Stop the proxy (until you start it again, or the computer restarts)"
+  say "  7) Show the end of the log"
+  say "  8) Uninstall"
   say "  0) Quit"
   ask "Choose [1]: " 1
   case "$REPLY" in
@@ -566,8 +579,9 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
        show_details; exit 0 ;;
     4) run_doctor; say ""; show_details; exit 0 ;;
     5) restart_service; exit 0 ;;
-    6) show_logs; exit 0 ;;
-    7) if yesno "Remove the proxy? [y/N] " n; then
+    6) pause_service; exit 0 ;;
+    7) show_logs; exit 0 ;;
+    8) if yesno "Remove the proxy? [y/N] " n; then
          if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
          uninstall
        fi
