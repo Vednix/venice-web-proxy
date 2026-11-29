@@ -1229,9 +1229,13 @@ if ! signed_in_as >/dev/null && [ "$TTY" = 1 ]; then
     if sign_in force; then restart_service; fi
   fi
 fi
+# the last thing on screen, framed like the banner so it is read
+if account=$(signed_in_as); then colour=$C_GREEN; else colour=$C_YELLOW; fi
 say ""
-if account=$(signed_in_as); then
-  printf '  %s[ok] All done.%s The menu (sign in, models, update, uninstall): %s%s%s\n' "$C_GREEN" "$C_OFF" "$C_BOLD" "$(menu_command)" "$C_OFF"
-else
-  printf '  %s[!]  Installed, not signed in yet.%s Later: %s and pick "Sign in again"\n' "$C_YELLOW" "$C_OFF" "$(menu_command)"
-fi
+printf '  %s==========================================================%s\n' "$colour" "$C_OFF"
+if [ -n "${account:-}" ]; then printf '     %s[ok] All done. Venice Web Proxy is installed.%s\n' "$C_GREEN" "$C_OFF"
+else printf '     %s[!]  Installed, but not signed in to venice.ai yet.%s\n' "$C_YELLOW" "$C_OFF"; fi
+say ""
+say "     To sign in again, change settings, update or uninstall, type:"
+printf '     %s%s%s\n' "$C_CYAN$C_BOLD" "$(menu_command)" "$C_OFF"
+printf '  %s==========================================================%s\n' "$colour" "$C_OFF"

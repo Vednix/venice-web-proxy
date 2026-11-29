@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The end of an install stands out.** The last lines are framed like the
+  banner, in green ("All done") or yellow (not signed in yet), and name
+  where the menu is (Start menu entry, or the `venice-web-proxy` command).
+  The Windows installer also colours the diagnosis of an older installed
+  copy that still prints the old `ok` / `FAIL` format.
+
 - **One look in every screen, a way back, and a diagnosis that streams.**
   Both installers share the same building blocks: section headings,
   label/value rows (status, connection details), option lines, prompts as

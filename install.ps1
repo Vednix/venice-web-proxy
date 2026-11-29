@@ -153,6 +153,10 @@ function Write-NodeLine($Line) {
   if ($text -match '^\[ok\]\s*(.*)$') { Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host $Matches[1] }
   elseif ($text -match '^\[x\]\s*(.*)$') { Write-Host '  [x]  ' -ForegroundColor Red -NoNewline; Write-Host $Matches[1] -ForegroundColor Red }
   elseif ($text -match '^\[i\]\s*(.*)$') { Dim "[i]  $($Matches[1])" }
+  # the format of older versions (an installed copy not updated yet)
+  elseif ($text -match '^ok\s+(.*)$') { Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host $Matches[1] }
+  elseif ($text -match '^FAIL\s+(.*)$') { Write-Host '  [x]  ' -ForegroundColor Red -NoNewline; Write-Host $Matches[1] -ForegroundColor Red }
+  elseif ($text -eq 'all checks passed') { Write-Host '  All checks passed.' -ForegroundColor Green }
   elseif ($text -match 'What to do:$' -or $text -match '^- ') { Write-Host "  $text" -ForegroundColor Yellow }
   elseif ($text -eq 'All checks passed.') { Write-Host "  $text" -ForegroundColor Green }
   else { Dim "  $text" }
@@ -760,13 +764,18 @@ function Complete-Install {
       if (Invoke-SignIn) { Restart-Proxy }
     }
   }
+  # the last thing on screen, framed like the banner so it is read
+  $signedIn = [bool](Get-Account)
+  $color = if ($signedIn) { 'Green' } else { 'Yellow' }
+  $frame = if ($signedIn) { 'DarkGreen' } else { 'DarkYellow' }
   Write-Host ''
-  if (Get-Account) {
-    Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host 'All done. ' -ForegroundColor Green -NoNewline
-  } else {
-    Write-Host '  [!]  ' -ForegroundColor Yellow -NoNewline; Write-Host 'Installed, not signed in yet. ' -ForegroundColor Yellow -NoNewline
-  }
-  Write-Host 'Later: Start menu > "Venice Web Proxy" (sign in, settings, update, uninstall).'
+  Write-Host '  ==========================================================' -ForegroundColor $frame
+  if ($signedIn) { Write-Host '     [ok] All done. Venice Web Proxy is installed.' -ForegroundColor $color }
+  else { Write-Host '     [!]  Installed, but not signed in to venice.ai yet.' -ForegroundColor $color }
+  Write-Host ''
+  Write-Host '     To sign in again, change settings, update or uninstall:' -ForegroundColor White
+  Write-Host '     Start menu > ' -ForegroundColor White -NoNewline; Write-Host '"Venice Web Proxy"' -ForegroundColor Cyan
+  Write-Host '  ==========================================================' -ForegroundColor $frame
 }
 
 # OpenCode here, proxy elsewhere: only the OpenCode settings are written,
