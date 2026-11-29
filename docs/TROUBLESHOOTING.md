@@ -98,9 +98,22 @@ Then check `~/.config/opencode/opencode.json` contains `provider.venice-web` wit
 
 ## Port already in use
 
+The installer checks the port before it starts the service, and on Linux
+says which program holds it and which service started it (a system service,
+another user's service, or a plain process). It offers to stop and turn off
+that service, to pick another port, or to continue. The usual cause is an
+older install, for example one set up as a **system** service
+(`/etc/systemd/system/...`): it keeps answering on the port while the new
+user service restarts in a loop.
+
+By hand:
+
 ```sh
-lsof -nP -iTCP:3456 -sTCP:LISTEN
-VENICE_WEB_PORT=4000 node src/proxy.mjs
+ss -ltnp | grep :3456                       # or: lsof -nP -iTCP:3456 -sTCP:LISTEN
+systemctl list-units --all | grep -i venice          # system services
+systemctl --user list-units --all | grep -i venice   # this user's services
+sudo systemctl disable --now <unit>.service          # turn an old system service off
+VENICE_WEB_PORT=4000 node src/proxy.mjs              # or use another port
 ```
 
 Remember to rerun `sync` after changing the port, or set `VENICE_WEB_PORT` for both the service and `sync`.

@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **install.sh looks like the Windows installer and checks the port.**
+  Coloured steps `[1/6]`..`[6/6]`, a highlighted box with what to put into
+  the app, a "NEXT STEP" prompt to sign in when that is still missing, and
+  a menu that stays open until Quit and shows whether the proxy runs.
+  Before the service starts, the installer makes sure nothing else holds
+  the port: an older install (for example a system service with the same
+  name) used to keep answering there while the new service restarted in a
+  loop, and the install looked fine. It now says which program and which
+  service hold the port and offers to stop and turn it off, to use another
+  port, or to continue; after the start it checks that the answer comes
+  from this service. `VENICE_WEB_BRANCH` downloads a branch, for testing
+  one before it is merged.
+
 - **`/v1/models` says what each model can do.** Besides OpenAI's fields:
   `context_length` is now what the model really reads (was the catalogue
   figure), plus `max_output_tokens`, `capabilities` (tools, reasoning,

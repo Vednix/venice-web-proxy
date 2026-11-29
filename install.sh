@@ -4,6 +4,7 @@
 set -eu
 
 REPO_URL="${VENICE_WEB_REPO:-https://github.com/Vednix/venice-web-proxy.git}"
+REPO_BRANCH="${VENICE_WEB_BRANCH:-}" # a branch to test before it is merged
 LABEL="ai.opencode.venice-web"
 
 XDG_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -67,7 +68,8 @@ Other
   curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
 
 Environment: VENICE_WEB_INSTALL_DIR (code, default $HOME/.local/share/opencode-venice-web),
-VENICE_WEB_CONFIG_DIR (session, settings, log), OPENCODE_CONFIG, VENICE_WEB_REPO.
+VENICE_WEB_CONFIG_DIR (session, settings, log), OPENCODE_CONFIG, VENICE_WEB_REPO,
+VENICE_WEB_BRANCH (download that branch instead of the default one).
 EOF
 }
 
@@ -91,10 +93,28 @@ OPT_UA=""
 OPT_CONNECT=""
 ARGC=$#
 
-say() { printf '%s\n' "$@"; }
-warn() { printf 'warning: %s\n' "$*" >&2; }
-die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+# Colours only on a terminal (and never with NO_COLOR set).
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+  E=$(printf '\033')
+  C_OFF="$E[0m"; C_BOLD="$E[1m"; C_DIM="$E[2m"; C_RED="$E[31m"; C_GREEN="$E[32m"; C_YELLOW="$E[33m"; C_CYAN="$E[36m"
+else
+  C_OFF=""; C_BOLD=""; C_DIM=""; C_RED=""; C_GREEN=""; C_YELLOW=""; C_CYAN=""
+fi
+
+say() { printf '%s\n' "$@"; }
+ok() { printf '  %s[ok]%s %s\n' "$C_GREEN" "$C_OFF" "$*"; }
+note() { printf '  %s%s%s\n' "$C_DIM" "$*" "$C_OFF"; }
+warn() { printf '  %s[!]  %s%s\n' "$C_YELLOW" "$*" "$C_OFF" >&2; }
+die() { printf '\n  %serror: %s%s\n' "$C_RED" "$*" "$C_OFF" >&2; exit 1; }
+step() { printf '\n  %s[%s]%s %s%s%s\n' "$C_CYAN" "$1" "$C_OFF" "$C_BOLD" "$2" "$C_OFF"; }
+banner() {
+  printf '\n  %s==========================================================%s\n' "$C_CYAN" "$C_OFF"
+  printf '     %sVenice Web Proxy%s\n' "$C_BOLD" "$C_OFF"
+  printf '     %syour venice.ai models in Open WebUI, Jan, OpenCode, Codex%s\n' "$C_DIM" "$C_OFF"
+  printf '  %s==========================================================%s\n' "$C_CYAN" "$C_OFF"
+}
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -269,6 +289,10 @@ start_service() {
 }
 
 service_installed() { [ -f "$PLIST" ] || [ -f "$UNIT" ]; }
+service_running() { # this service, not just something on the port
+  if is_macos; then launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -q 'state = running'
+  else systemctl --user is-active --quiet "$LABEL.service" 2>/dev/null; fi
+}
 
 # Stops the proxy but keeps the service set up: it starts again from the menu
 # or at the next login/boot (stop_service, for uninstalling, also disables it).
@@ -298,27 +322,27 @@ install_service() {
     sed -e "s|__NODE__|$NODE_BIN|g" -e "s|__PROXY__|$INSTALL_DIR/src/proxy.mjs|g" -e "s|__LOG__|$LOG_FILE|g" \
       "$INSTALL_DIR/packaging/$LABEL.plist" >"$PLIST"
     stop_service
+    free_port
     start_service || die "could not start the launchd service ($LABEL); start it manually: launchctl load -w $PLIST"
-    say "background service running ($LABEL)"
   elif have systemctl; then
     if ! systemctl --user show-environment >/dev/null 2>&1; then
       warn "no systemd user session here (log in as this user over SSH or on the console, not with su/sudo)"
-      say "run the proxy by hand meanwhile: node $INSTALL_DIR/src/proxy.mjs"
+      note "run the proxy by hand meanwhile: node $INSTALL_DIR/src/proxy.mjs"
+      if port_busy "$PORT"; then warn "port $PORT is already in use by another program (an older install?): ss -ltnp | grep :$PORT"; fi
       return 0
     fi
     mkdir -p "$(dirname "$UNIT")"
     sed -e "s|__NODE__|$NODE_BIN|g" -e "s|__PROXY__|$INSTALL_DIR/src/proxy.mjs|g" -e "s|__LOG__|$LOG_FILE|g" \
       "$INSTALL_DIR/packaging/$LABEL.service" >"$UNIT"
     systemctl --user daemon-reload
-    if systemctl --user is-active --quiet "$LABEL.service"; then
-      systemctl --user restart "$LABEL.service" || warn "could not restart $LABEL"
-    else
-      start_service || warn "could not start it: systemctl --user start $LABEL"
-    fi
-    say "background service running ($LABEL)"
+    # the port must be free first: another copy (an older install, a system
+    # service, another user's) would answer in its place
+    systemctl --user stop "$LABEL.service" 2>/dev/null || true
+    free_port
+    start_service || warn "could not start it: systemctl --user start $LABEL"
     ensure_linger
   else
-    say "no launchd/systemd found; run it yourself: node $INSTALL_DIR/src/proxy.mjs"
+    note "no launchd/systemd found; run it yourself: node $INSTALL_DIR/src/proxy.mjs"
   fi
 }
 
@@ -334,12 +358,12 @@ ensure_linger() {
   fi
   if [ "$want" = 1 ]; then
     if loginctl enable-linger "$user" 2>/dev/null || { have sudo && sudo loginctl enable-linger "$user"; }; then
-      say "the service keeps running after logout (loginctl enable-linger)"
+      note "the service keeps running after logout (loginctl enable-linger)"
     else
       warn "could not enable it; run: sudo loginctl enable-linger $user"
     fi
   else
-    say "note: the service stops when you log out; on a server run: sudo loginctl enable-linger $user"
+    note "the service stops when you log out; on a server run: sudo loginctl enable-linger $user"
   fi
 }
 
@@ -352,6 +376,127 @@ wait_for_proxy() { # the proxy answers /health within ~10 s
     sleep 1
   done
   return 1
+}
+
+# ------------------------------------------------------------------- busy port
+
+# Whether something already listens on TCP port $1 (for $HOST): a bind that
+# fails, or a connection to 127.0.0.1 that succeeds.
+port_busy() {
+  node -e '
+    const net = require("net"); const port = +process.argv[1]; const host = process.argv[2]
+    const s = net.createServer()
+    s.once("error", () => process.exit(0))
+    s.listen(port, host, () => s.close(() => {
+      const c = net.connect(port, "127.0.0.1")
+      c.setTimeout(500, () => { c.destroy(); process.exit(1) })
+      c.once("connect", () => { c.destroy(); process.exit(0) })
+      c.once("error", () => process.exit(1))
+    }))' "$1" "$(bind_host)" 2>/dev/null
+}
+bind_host() { case "$HOST" in '[::1]') echo ::1 ;; '[::]') echo :: ;; *) echo "$HOST" ;; esac; }
+
+# The pids listening on TCP port $1 (empty when unknown: another user's
+# process without root, or neither ss nor lsof installed).
+port_pids() {
+  if have ss; then
+    ss -ltnpH "sport = :$1" 2>/dev/null | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' | sort -u
+  elif have lsof; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | sort -u
+  fi
+}
+
+# The systemd unit a pid runs in: "system NAME", "user UID NAME" or nothing.
+pid_unit() {
+  [ -r "/proc/$1/cgroup" ] || return 0
+  cg=$(sed -n 's/^0:://p' "/proc/$1/cgroup" | head -n 1)
+  unit=$(printf '%s\n' "$cg" | sed -n 's#.*/\([^/]*\.service\)$#\1#p')
+  [ -n "$unit" ] || return 0
+  case "$cg" in
+    */user@*.service/*) printf 'user %s %s\n' "$(printf '%s\n' "$cg" | sed -n 's#.*/user@\([0-9][0-9]*\)\.service/.*#\1#p')" "$unit" ;;
+    /system.slice/*) printf 'system %s\n' "$unit" ;;
+  esac
+}
+
+as_root() { # runs a command as root: directly, or through sudo
+  if [ "$(id -u)" = 0 ]; then "$@"; elif have sudo; then sudo "$@"; else return 1; fi
+}
+
+# Stops (and turns off, so it does not come back at boot) whatever holds the port.
+stop_port_owner() { # stop_port_owner pid
+  set -- "$1" $(pid_unit "$1") "" "" ""
+  case "$2" in
+    system)
+      note "stopping the system service $3 (sudo may ask for your password)"
+      as_root systemctl disable --now "$3" ;;
+    user)
+      if [ "$3" = "$(id -u)" ]; then
+        systemctl --user disable --now "$4"
+      else
+        note "stopping $4 of user $(id -nu "$3" 2>/dev/null || echo "$3") (sudo may ask for your password)"
+        as_root systemctl --user -M "$(id -nu "$3")@" disable --now "$4"
+      fi ;;
+    *)
+      if kill "$1" 2>/dev/null || as_root kill "$1"; then :; else return 1; fi ;;
+  esac
+}
+
+wait_port_free() { # up to ~5 s
+  i=0
+  while port_busy "$PORT"; do
+    i=$((i + 1))
+    [ "$i" -gt 10 ] && return 1
+    sleep 0.5
+  done
+}
+
+# Before the service starts: another proxy (an older install, another user, a
+# system service) or another program on the port would answer in its place,
+# and the install would look fine while apps reach the other one.
+free_port() {
+  while port_busy "$PORT"; do
+    pids=$(port_pids "$PORT" | tr '\n' ' ')
+    say ""
+    warn "port $PORT is already in use"
+    proxy_like=0
+    for pid in $pids; do
+      what=$(ps -o user=,args= -p "$pid" 2>/dev/null | cut -c1-150)
+      where=$(pid_unit "$pid")
+      say "    pid $pid: ${what:-unknown}"
+      [ -z "$where" ] || say "    started by the $(printf '%s' "$where" | sed -e 's/^system /system service /' -e 's/^user \([0-9]*\) /user service (uid \1) /')"
+      case "$what" in *proxy.mjs*|*venice*) proxy_like=1 ;; esac
+    done
+    if [ "$proxy_like" = 1 ]; then
+      say "  It looks like an older copy of this proxy (another install, or another"
+      say "  user's). Your apps would keep talking to it instead of the new one."
+    elif [ -z "$pids" ]; then
+      say "  Could not tell which program it is (run as root to see it: ss -ltnp | grep :$PORT)."
+    fi
+    if [ "$TTY" = 0 ]; then
+      if [ "$proxy_like" = 1 ]; then
+        for pid in $pids; do stop_port_owner "$pid" || true; done
+        wait_port_free && { ok "stopped it; port $PORT is free"; return 0; }
+      fi
+      die "port $PORT is busy; stop that program or pick another port with --port"
+    fi
+    say ""
+    n=0
+    if [ -n "$pids" ]; then n=1; say "  1) stop it and turn it off, so it does not start again (recommended)"; fi
+    say "  2) use another port for this proxy"
+    say "  3) leave it and continue (the new proxy will not start)"
+    if [ "$n" = 1 ]; then ask "Choose [1]: " 1; else ask "Choose [2]: " 2; fi
+    case "$REPLY" in
+      1)
+        [ -n "$pids" ] || continue
+        for pid in $pids; do stop_port_owner "$pid" || warn "could not stop pid $pid"; done
+        if wait_port_free; then ok "stopped it; port $PORT is free"; return 0; fi
+        warn "port $PORT is still in use (it may restart by itself)" ;;
+      2)
+        ask "New port [$((PORT + 1))]: " "$((PORT + 1))"
+        if valid_port "$REPLY"; then PORT=$REPLY; write_settings "$HOST" "$PORT" "$KEY"; else warn "not a port: $REPLY"; fi ;;
+      3) warn "continuing; port $PORT stays with the other program"; return 0 ;;
+    esac
+  done
 }
 
 # ------------------------------------------------------------------- sign in
@@ -450,32 +595,30 @@ show_details() {
   HOST=$(env_get VENICE_WEB_HOST); HOST=${HOST:-127.0.0.1}
   PORT=$(env_get VENICE_WEB_PORT); PORT=${PORT:-3456}
   KEY=$(env_get VENICE_WEB_API_KEY)
+  line="  ----------------------------------------------------------"
+  row() { printf '   %s%-9s%s %s%s%s%s\n' "$C_DIM" "$1" "$C_OFF" "$C_BOLD" "$2" "$C_OFF" "${3:+   $C_DIM$3$C_OFF}"; }
   say ""
-  say "Connection"
+  printf '%s%s%s\n' "$C_GREEN" "$line" "$C_OFF"
+  printf '   %sPut these into your app (Open WebUI, Jan, OpenCode, ...)%s\n' "$C_GREEN" "$C_OFF"
+  printf '%s%s%s\n' "$C_GREEN" "$line" "$C_OFF"
   if is_loopback "$HOST"; then
-    say "  base URL   http://127.0.0.1:$PORT/v1   (this computer only)"
+    row "Base URL" "http://127.0.0.1:$PORT/v1" "(this computer only)"
   else
-    say "  base URL   http://<this machine's IP>:$PORT/v1   (listening on $HOST)"
-    for address in $(local_addresses); do say "             http://$address:$PORT/v1"; done
-    say "             on a VPS use its public IP; behind a router, forward the port"
+    row "Base URL" "http://127.0.0.1:$PORT/v1" "(on this machine)"
+    for address in $(local_addresses); do row "" "http://$address:$PORT/v1" "(other devices)"; done
+    row "" "http://<public IP>:$PORT/v1" "(on a VPS; behind a router, forward the port)"
   fi
-  if [ -n "$KEY" ]; then
-    say "  API key    $KEY"
-    say "             clients send it as the API key (Authorization: Bearer ...)"
-  else
-    say "  API key    none"
-  fi
-  say "  models     GET /v1/models, for example deepseek-v4-1-flash-uncensored"
-  if account=$(signed_in_as); then say "  account    $account"; else say "  account    NOT signed in yet: run this installer again and pick \"Sign in again\""; fi
+  if [ -n "$KEY" ]; then row "API key" "$KEY"; else row "API key" "none needed" "(type anything if the app insists)"; fi
+  row "Models" "pick any in your app" "(a good start: deepseek-v4-1-flash-uncensored)"
+  if account=$(signed_in_as); then row "Account" "$account"; else printf '   %s%-9s%s %snot signed in yet%s\n' "$C_DIM" "Account" "$C_OFF" "$C_YELLOW" "$C_OFF"; fi
+  printf '%s%s%s\n' "$C_GREEN" "$line" "$C_OFF"
   if ! is_loopback "$HOST"; then
-    say ""
-    say "Open TCP port $PORT in the firewall, ideally only for the computers that use it:"
-    say "  sudo ufw allow from <client IP> to any port $PORT proto tcp"
-    say "Plain HTTP: the key and the chats cross the network unencrypted."
+    note "Open TCP port $PORT in the firewall, ideally only for the devices that use it:"
+    note "  sudo ufw allow from <client IP> to any port $PORT proto tcp"
+    note "Plain HTTP: on a network you do not trust, the key and the chats can be read on the way."
   fi
-  say ""
-  say "Settings  $ENV_FILE"
-  say "Manage    sh $INSTALL_DIR/install.sh"
+  note "Settings: $ENV_FILE"
+  note "Manage it (sign in, models, update, diagnose, uninstall): sh $INSTALL_DIR/install.sh"
 }
 
 # ------------------------------------------------------------------- uninstall / logs / status
@@ -512,11 +655,18 @@ esac
 
 # ------------------------------------------------------------------- checks
 
+# the steps are shown for an install; the menu (an installed copy, no flags,
+# a terminal) shows its own header first
+QUIET_CHECKS=0
+if [ "$ACTION" = connect ]; then QUIET_CHECKS=1
+elif [ -f "$INSTALL_DIR/src/proxy.mjs" ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then QUIET_CHECKS=1; fi
+[ "$QUIET_CHECKS" = 1 ] || { banner; step 1/6 "Node.js and curl"; }
 have node || die "node 22+ is required (https://nodejs.org; on Debian/Ubuntu use NodeSource, the distribution's node is too old)"
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 [ "$NODE_MAJOR" -ge 22 ] || die "node 22+ is required (found $(node -v)); on Debian/Ubuntu use NodeSource"
 NODE_BIN=$(command -v node)
 have curl || die "curl is required: the proxy reaches Venice through it (apt install curl)"
+[ "$QUIET_CHECKS" = 1 ] || ok "Node.js $NODE_MAJOR, curl"
 
 # ------------------------------------------------------------------- connect
 
@@ -541,7 +691,7 @@ connect_opencode() {
   have git || die "git is required to download the code (apt install git)"
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
-  git clone --depth 1 "$REPO_URL" "$tmp" >/dev/null 2>&1 || die "could not clone $REPO_URL"
+  git clone --depth 1 ${REPO_BRANCH:+-b "$REPO_BRANCH"} "$REPO_URL" "$tmp" >/dev/null 2>&1 || die "could not clone $REPO_URL"
   set -- "$tmp/src/sync.mjs" --base-url "$base" --config "$CONFIG_FILE"
   [ -n "$key" ] && set -- "$@" --api-key "$key"
   if [ "$DEFAULT" = 1 ] || { [ "$TTY" = 1 ] && yesno "Make a Venice model the OpenCode default? [Y/n] " y; }; then set -- "$@" --default; fi
@@ -556,43 +706,81 @@ if [ "$ACTION" = connect ]; then connect_opencode; exit 0; fi
 INSTALLED=0
 [ -f "$INSTALL_DIR/src/proxy.mjs" ] && INSTALLED=1
 MODE=install
-if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
-  say "opencode-venice-web is installed in $INSTALL_DIR"
-  account=$(signed_in_as || true)
-  say "  account: ${account:-not signed in}   address: $(env_get VENICE_WEB_HOST || true):$(env_get VENICE_WEB_PORT || true)"
+
+# Restarts the service after making sure nothing else holds its port.
+restart_checked() {
+  service_installed || { restart_service; return 0; }
+  HOST=$(env_get VENICE_WEB_HOST); HOST=${HOST:-127.0.0.1}
+  PORT=$(env_get VENICE_WEB_PORT); PORT=${PORT:-3456}
+  KEY=$(env_get VENICE_WEB_API_KEY)
+  pause_service >/dev/null 2>&1 || true
+  free_port
+  restart_service
+  if wait_for_proxy && service_running; then ok "the proxy is running on port $PORT"; else warn "the proxy does not answer yet; pick \"Show the end of the log\""; fi
+}
+
+back_to_menu() {
   say ""
-  say "  1) Update the code and restart (keeps the sign-in and the settings)"
-  say "  2) Sign in again"
-  say "  3) Change who can reach it (address, port, API key)"
-  say "  4) Choose which models your apps see (all, long-context only, or one by one)"
-  say "  5) Diagnose a problem (signed out, blocked connection, not running...)"
-  say "  6) Start or restart the proxy"
-  say "  7) Stop the proxy (until you start it again, or the computer restarts)"
-  say "  8) Show the end of the log"
-  say "  9) Uninstall"
-  say "  0) Quit"
-  ask "Choose [1]: " 1
-  case "$REPLY" in
-    1) MODE=update ;;
-    2) sign_in force || die "not signed in"; restart_service; say "signed in as $(signed_in_as)"; exit 0 ;;
-    3) settle_settings ask; restart_service
-       if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
-       show_details; exit 0 ;;
-    4) node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty || exit 1
-       restart_service
-       if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
-       exit 0 ;;
-    5) run_doctor; say ""; show_details; exit 0 ;;
-    6) restart_service; exit 0 ;;
-    7) pause_service; exit 0 ;;
-    8) show_logs; exit 0 ;;
-    9) if yesno "Remove the proxy? [y/N] " n; then
-         if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
-         uninstall
-       fi
-       exit 0 ;;
-    *) exit 0 ;;
-  esac
+  ask "  Press Enter to go back to the menu " ""
+}
+
+menu_status() {
+  account=$(signed_in_as || true)
+  port=$(env_get VENICE_WEB_PORT); port=${port:-3456}
+  address=$(env_get VENICE_WEB_HOST); address=${address:-127.0.0.1}
+  if HOST=$address wait_once "$port"; then running="${C_GREEN}running${C_OFF}"; else running="${C_YELLOW}not running${C_OFF}"; fi
+  printf '   %s%-9s%s %s\n' "$C_DIM" "Account" "$C_OFF" "${account:-${C_YELLOW}not signed in${C_OFF}}"
+  printf '   %s%-9s%s %s:%s  (%s)\n' "$C_DIM" "Address" "$C_OFF" "$address" "$port" "$running"
+}
+
+wait_once() { # wait_once port: the proxy answers /health right now
+  case "$HOST" in 0.0.0.0|::|'[::]') probe=127.0.0.1 ;; *:*) probe="[$HOST]" ;; *) probe=$HOST ;; esac
+  node -e "fetch('http://$probe:$1/health',{signal:AbortSignal.timeout(1500)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))" 2>/dev/null
+}
+
+if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
+  while :; do
+    banner
+    say "   installed in $INSTALL_DIR"
+    menu_status
+    say ""
+    say "  1) Update the code and restart (keeps the sign-in and the settings)"
+    say "  2) Sign in again"
+    say "  3) Change who can reach it (address, port, API key)"
+    say "  4) Choose which models your apps see (all, long-context only, or one by one)"
+    say "  5) Diagnose a problem (signed out, blocked connection, not running...)"
+    say "  6) Start or restart the proxy"
+    say "  7) Stop the proxy (until you start it again, or the computer restarts)"
+    say "  8) Show the end of the log"
+    say "  9) Uninstall"
+    say "  0) Quit"
+    ask "Choose [0]: " 0
+    case "$REPLY" in
+      1) MODE=update
+         step 1/6 "Node.js and curl"; ok "Node.js $NODE_MAJOR, curl"
+         break ;;
+      2) if sign_in force; then restart_checked; ok "signed in as $(signed_in_as)"; else warn "not signed in"; fi ;;
+      3) settle_settings ask; restart_checked
+         if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
+         show_details ;;
+      4) if node "$INSTALL_DIR/src/choose-models.mjs" </dev/tty; then
+           restart_checked
+           if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
+         fi ;;
+      5) run_doctor || true; show_details ;;
+      6) restart_checked ;;
+      7) pause_service ;;
+      8) show_logs || true ;;
+      9) if yesno "Remove the proxy? [y/N] " n; then
+           if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
+           uninstall
+           exit 0
+         fi ;;
+      0|q|Q) exit 0 ;;
+      *) warn "pick a number from the list" ;;
+    esac
+    back_to_menu
+  done
 fi
 
 # ------------------------------------------------------------------- source
@@ -601,33 +789,40 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 INSTALL_REAL=$(CDPATH= cd -- "$INSTALL_DIR" 2>/dev/null && pwd -P || printf '%s' "$INSTALL_DIR")
 if [ -f "$SCRIPT_DIR/src/proxy.mjs" ] && [ "$SCRIPT_DIR" != "$INSTALL_REAL" ]; then
   SOURCE_DIR=$SCRIPT_DIR
+  step 2/6 "Download"
+  ok "using the code in $SCRIPT_DIR"
 else
   have git || die "git is required to download the code (apt install git)"
   CLONE_DIR=$(mktemp -d)
   trap 'rm -rf "$CLONE_DIR"' EXIT
-  say "downloading $REPO_URL"
-  git clone --depth 1 "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1 || die "could not clone $REPO_URL"
+  step 2/6 "Download"
+  note "downloading $REPO_URL${REPO_BRANCH:+ (branch $REPO_BRANCH)} ..."
+  git clone --depth 1 ${REPO_BRANCH:+-b "$REPO_BRANCH"} "$REPO_URL" "$CLONE_DIR" >/dev/null 2>&1 || die "could not clone $REPO_URL"
+  ok "downloaded the latest version"
   SOURCE_DIR=$CLONE_DIR
 fi
 
 # ------------------------------------------------------------------- cloudflare
 
 if [ "$SKIP_CHECK" = 0 ] && [ "$MODE" = install ]; then
-  say "checking whether Cloudflare lets this machine reach Venice..."
+  step 3/6 "Can this connection reach Venice?"
   set +e
   node "$SOURCE_DIR/src/preflight.mjs"
   code=$?
   set -e
   case "$code" in
-    0) ;;
+    0) ok "Venice answers from this internet connection" ;;
     1)
       if [ "$TTY" = 1 ]; then
         yesno "Install anyway? [y/N] " n || die "nothing was installed"
       else
         die "nothing was installed (--skip-check installs anyway)"
       fi ;;
-    *) say "the check was inconclusive; continuing (node $INSTALL_DIR/src/preflight.mjs repeats it)" ;;
+    *) note "the check was inconclusive; continuing (node $INSTALL_DIR/src/preflight.mjs repeats it)" ;;
   esac
+elif [ "$MODE" = update ]; then
+  step 3/6 "Can this connection reach Venice?"
+  note "skipped on an update (\"Diagnose a problem\" checks it)"
 fi
 
 # ------------------------------------------------------------------- code
@@ -639,19 +834,24 @@ for item in src packaging docs package.json README.md CLAUDE.md LICENSE install.
   rm -rf "${INSTALL_DIR:?}/$item"
   cp -R "$SOURCE_DIR/$item" "$INSTALL_DIR/$item"
 done
-say "installed the code in $INSTALL_DIR"
+ok "installed in $INSTALL_DIR"
 
 # ------------------------------------------------------------------- settings
 
+step 4/6 "Who will use the proxy?"
 if [ "$MODE" = update ]; then settle_settings keep; else settle_settings ask; fi
+if is_loopback "$HOST"; then ok "for this computer only, port $PORT"; else ok "for other devices too, port $PORT, with an API key"; fi
 
 # ------------------------------------------------------------------- sign in
 
+step 5/6 "Sign in to venice.ai"
 LOGIN_OK=1
 if [ "$FORCE_LOGIN" = 1 ]; then sign_in force || LOGIN_OK=0; else sign_in missing || LOGIN_OK=0; fi
+if account=$(signed_in_as); then ok "signed in as $account"; else warn "not signed in yet"; fi
 
 # ------------------------------------------------------------------- opencode
 
+step 6/6 "Start"
 if [ "$SYNC" = auto ]; then
   SYNC=0
   if have opencode || [ -f "$CONFIG_FILE" ]; then SYNC=1; fi
@@ -663,7 +863,7 @@ if [ "$SYNC" = 1 ]; then
     node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE"
   fi
 else
-  say "OpenCode is not set up here: skipped opencode.json (--sync writes it anyway)"
+  note "OpenCode is not set up here: skipped opencode.json (--sync writes it anyway)"
 fi
 
 if [ "$NUL_PLUGIN" = 1 ]; then
@@ -676,7 +876,10 @@ fi
 
 if [ "$SERVICE" = 1 ]; then
   install_service
-  if service_installed && ! wait_for_proxy; then warn "the proxy does not answer yet; see: sh $INSTALL_DIR/install.sh --logs"; fi
+  if service_installed && wait_for_proxy; then
+    if service_running; then ok "the proxy is running"
+    else warn "something answers on port $PORT, but it is not this proxy (it did not start); see: sh $INSTALL_DIR/install.sh --logs"; fi
+  elif service_installed; then warn "the proxy does not answer yet; see: sh $INSTALL_DIR/install.sh --logs"; fi
 else
   say "no background service (--no-service); start it with: node $INSTALL_DIR/src/proxy.mjs"
 fi
@@ -684,10 +887,20 @@ fi
 # ------------------------------------------------------------------- done
 
 show_details
-say ""
-if [ "$LOGIN_OK" = 0 ]; then
-  say "Not signed in yet. Run: sh $INSTALL_DIR/install.sh  and pick \"Sign in again\","
-  say "or: node $INSTALL_DIR/src/login.mjs --cookie - --ua \"<user agent>\"  (paste the cookie, then Ctrl-D)"
+if [ "$SYNC" = 1 ]; then note "OpenCode: restart it and pick a venice-web model."; fi
+if ! signed_in_as >/dev/null && [ "$TTY" = 1 ]; then
+  say ""
+  printf '  %s----------------------------------------------------------%s\n' "$C_YELLOW" "$C_OFF"
+  printf '   %sNEXT STEP: sign in to venice.ai%s\n' "$C_YELLOW" "$C_OFF"
+  printf '  %s----------------------------------------------------------%s\n' "$C_YELLOW" "$C_OFF"
+  say "  The proxy runs, but cannot answer your apps until it is signed in."
+  if yesno "  Sign in now? [Y/n] " y; then
+    if sign_in force; then restart_service; fi
+  fi
 fi
-say "Checks: node $INSTALL_DIR/src/doctor.mjs"
-if [ "$SYNC" = 1 ]; then say "Restart OpenCode and pick a model such as venice-web/deepseek-v4-1-flash-uncensored."; fi
+say ""
+if account=$(signed_in_as); then
+  printf '  %s[ok] All done.%s Later: sh %s (sign in, models, update, uninstall)\n' "$C_GREEN" "$C_OFF" "$INSTALL_DIR/install.sh"
+else
+  printf '  %s[!]  Installed, not signed in yet.%s Later: sh %s and pick "Sign in again"\n' "$C_YELLOW" "$C_OFF" "$INSTALL_DIR/install.sh"
+fi
