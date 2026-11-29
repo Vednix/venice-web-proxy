@@ -306,7 +306,7 @@ function Set-Autostart([bool]$AskQuestions, [bool]$WasInstalled) {
   elseif ($WasInstalled) { $enable = Test-Autostart }
   else { $enable = $true }
   if ($enable) { Register-Autostart; Ok 'starts by itself when you sign in to Windows' }
-  else { Disable-Autostart; Ok 'does not start with Windows: open "Venice Web Proxy" in the Start menu and pick "Start or restart the proxy" to start it' }
+  else { Disable-Autostart; Ok 'does not start with Windows: open "Venice Web Proxy" in the Start menu and pick "Start, restart or stop the proxy" to start it' }
 }
 
 function Start-Proxy {
@@ -328,9 +328,10 @@ function Wait-Proxy {
 }
 
 function Restart-Proxy {
+  $was = if (Get-ProxyProcesses) { 'restarted' } else { 'started' }
   Stop-Proxy
   Start-Proxy
-  if (Wait-Proxy) { Ok 'the proxy is running' } else { Warn "the proxy does not answer yet; see the log: $LogFile" }
+  if (Wait-Proxy) { Ok "${was}: the proxy is running" } else { Warn "the proxy does not answer yet; see the log: $LogFile" }
 }
 
 function New-StartMenuShortcut {
@@ -748,14 +749,14 @@ function Show-Menu {
   Option '2' 'Sign in again'
   Option '3' 'Change who can use it' '(this computer / other devices, port, API key)'
   Option '4' 'Choose which models your apps see' '(all, long-context only, or one by one)'
-  Option '5' 'Update to the latest version' '(keeps the sign-in and the settings)'
-  Option '6' 'Start or restart the proxy'
-  Option '7' 'Stop the proxy' '(until you start it again or sign in to Windows with autostart on)'
-  if ($autostart) { Option '8' 'Stop starting it with Windows' } else { Option '8' 'Start it by itself when I sign in to Windows' }
-  Option '9' 'Show the end of the log'
-  Option '10' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '11' 'Uninstall'
+  Option '5' 'Start, restart or stop the proxy'
+  if ($autostart) { Option '6' 'Stop starting it by itself' } else { Option '6' 'Start it by itself when I sign in to Windows' }
+  Option '7' 'Update to the latest version' '(keeps the sign-in and the settings)'
+  Option '8' 'Show the end of the log'
+  Option '9' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
+  Option '10' 'Uninstall'
   Option '0' 'Quit'
+  $script:SkipPause = $false
   switch (Ask 'Choose' '1') {
     '1' { Show-Details }
     '2' { if (Invoke-SignIn) { Restart-Proxy } }
@@ -772,19 +773,15 @@ function Show-Menu {
       $chooser = Start-Process -FilePath $script:NodeExe -ArgumentList @("`"$chooserPath`"") -NoNewWindow -Wait -PassThru
       if ($chooser.ExitCode -ne 1) { Invoke-Sync; Restart-Proxy }
     }
-    '5' { Install-All $false $false }
-    '6' { Restart-Proxy }
-    '7' {
-      if ($running -or (Get-ProxyProcesses)) { Stop-Proxy; Ok 'the proxy is stopped; your apps get no answer until you pick "Start or restart the proxy"' }
-      else { Dim 'the proxy was not running' }
-    }
-    '8' {
-      if ($autostart) { Disable-Autostart; Ok 'it no longer starts with Windows (it keeps running until you sign out)' }
+    '5' { Control-Proxy ($running -or [bool](Get-ProxyProcesses)) }
+    '6' {
+      if ($autostart) { Disable-Autostart; Ok 'it no longer starts by itself (it keeps running until you stop it or sign out)' }
       else { Register-Autostart; Ok 'it starts by itself when you sign in to Windows' }
     }
-    '9' { Show-Log }
-    '10' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
-    '11' {
+    '7' { Install-All $false $false }
+    '8' { Show-Log }
+    '9' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '10' {
       $removeData = Confirm-Uninstall
       if ($null -ne $removeData) {
         Remove-Proxy $removeData
@@ -796,8 +793,33 @@ function Show-Menu {
     '0' { $script:MenuDone = $true; $script:Quit = $true; return }
     default { return }
   }
+  if ($script:SkipPause) { return }
   Write-Host ''
   Read-Host '  Press Enter to go back to the menu' | Out-Null
+}
+
+# Start, restart or stop, depending on whether it runs; "Back" skips the pause.
+function Control-Proxy([bool]$Running) {
+  Write-Host ''
+  if ($Running) {
+    Say 'The proxy is running.'
+    Option '1' 'Restart it' '(picks up new settings and a new sign-in)'
+    Option '2' 'Stop it' '(your apps get no answer until you start it again)'
+    Option '0' 'Back'
+    switch (Ask 'Choose' '1') {
+      '1' { Restart-Proxy }
+      '2' { Stop-Proxy; Ok 'the proxy is stopped; your apps get no answer until you start it again' }
+      default { $script:SkipPause = $true }
+    }
+  } else {
+    Say 'The proxy is stopped.'
+    Option '1' 'Start it'
+    Option '0' 'Back'
+    switch (Ask 'Choose' '1') {
+      '1' { Restart-Proxy }
+      default { $script:SkipPause = $true }
+    }
+  }
 }
 
 # Windows retries a refused connection for about a second; a quick TCP check

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The same menu on every system.** Windows and macOS/Linux now list the
+  same ten options in the same order: connect your apps, sign in again,
+  who can use it, models, *Start, restart or stop the proxy* (one option
+  that offers what fits: start when it is stopped, restart or stop when it
+  runs), start by itself on/off, update, log, diagnose, uninstall. Both show
+  the account, address, whether it runs and whether it starts by itself.
+  install.sh asks on a new install whether the proxy should start by itself
+  (`--autostart` / `--no-autostart`); off means a systemd unit that is not
+  enabled, or on macOS a plist kept outside LaunchAgents.
+
 - **Renamed on disk to venice-web-proxy, with a `venice-web-proxy` command.**
   macOS/Linux: the code moves to `~/.local/share/venice-web-proxy`, the
   service is `venice-web-proxy` (was `ai.opencode.venice-web`), and the

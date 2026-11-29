@@ -46,7 +46,7 @@ Logging out of venice.ai in the browser invalidates `__client` - sign in again, 
 
 ## Windows: the proxy does not answer
 
-Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\venice-web-proxy\proxy.log`. *Start or restart the proxy* in the same menu starts it again (*Stop the proxy* stops it). The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it with Windows*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
+Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\venice-web-proxy\proxy.log`. *Start, restart or stop the proxy* in the same menu starts it again or stops it. The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it by itself*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
 
 ## `403` "Attention Required!" / the installer says BLOCKED
 

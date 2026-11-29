@@ -14,6 +14,7 @@ CONFIG_DIR="${VENICE_WEB_CONFIG_DIR:-$XDG_CONFIG/venice-web-proxy}"
 CONFIG_FILE="${OPENCODE_CONFIG:-$XDG_CONFIG/opencode/opencode.json}"
 PLUGIN_DIR="$XDG_CONFIG/opencode/plugins"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+PLIST_OFF="$INSTALL_DIR/$LABEL.plist" # outside LaunchAgents: not started at login
 UNIT="$XDG_CONFIG/systemd/user/$LABEL.service"
 
 # The names from before the rename (the project started as opencode-venice-web);
@@ -73,6 +74,8 @@ Other
   --linger           Linux: keep the service running while you are logged
                      out (needed on a server; asked on a terminal)
   --no-linger        do not ask about it
+  --no-autostart     do not start the proxy by itself at boot/login (start it
+                     from the menu); --autostart does (asked on a terminal)
   --with-nul-plugin  also install the OpenCode NUL byte plugin (only for
                      OTHER providers; the proxy scrubs NUL bytes itself)
   -y, --yes          no questions; use the flags and the defaults
@@ -100,6 +103,7 @@ DEFAULT=0
 PURGE=0
 YES=0
 LINGER=ask
+AUTOSTART=ask
 SKIP_CHECK=0
 OPT_HOST=""
 OPT_PORT=""
@@ -158,6 +162,8 @@ while [ $# -gt 0 ]; do
     --no-service) SERVICE=0 ;;
     --linger) LINGER=1 ;;
     --no-linger) LINGER=0 ;;
+    --autostart) AUTOSTART=1 ;;
+    --no-autostart) AUTOSTART=0 ;;
     --with-nul-plugin) NUL_PLUGIN=1 ;;
     -y|--yes) YES=1 ;;
     --status) ACTION=status ;;
@@ -294,18 +300,55 @@ stop_service() {
   fi
 }
 
+active_plist() { if [ -f "$PLIST" ]; then echo "$PLIST"; else echo "$PLIST_OFF"; fi; }
+
 start_service() {
   if is_macos; then
-    launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null && return 0
+    plist=$(active_plist)
+    launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null && return 0
     sleep 1
-    launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null && return 0
-    launchctl load -w "$PLIST" 2>/dev/null && return 0
+    launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null && return 0
+    launchctl load "$plist" 2>/dev/null && return 0
     return 1
   fi
-  systemctl --user enable --now "$LABEL.service"
+  if [ "$AUTOSTART" = 0 ]; then systemctl --user start "$LABEL.service"; else systemctl --user enable --now "$LABEL.service"; fi
 }
 
-service_installed() { [ -f "$PLIST" ] || [ -f "$UNIT" ]; }
+service_installed() { [ -f "$PLIST" ] || [ -f "$PLIST_OFF" ] || [ -f "$UNIT" ]; }
+
+# Whether the proxy starts by itself (at login, or at boot with lingering).
+autostart_on() {
+  if is_macos; then [ -f "$PLIST" ]; else systemctl --user is-enabled --quiet "$LABEL.service" 2>/dev/null; fi
+}
+
+set_autostart() { # set_autostart 1|0; the running proxy is left as it is
+  if is_macos; then
+    if [ "$1" = 1 ] && [ -f "$PLIST_OFF" ]; then mkdir -p "$(dirname "$PLIST")"; mv "$PLIST_OFF" "$PLIST"
+    elif [ "$1" = 0 ] && [ -f "$PLIST" ]; then mv "$PLIST" "$PLIST_OFF"; fi
+  elif [ "$1" = 1 ]; then
+    systemctl --user enable "$LABEL.service" >/dev/null 2>&1 || { warn "could not turn it on: systemctl --user enable $LABEL"; return 1; }
+    ensure_linger
+  else
+    systemctl --user disable "$LABEL.service" >/dev/null 2>&1 || true
+  fi
+}
+
+# On a new install, asks whether the proxy should start by itself; an
+# existing install keeps what it had.
+settle_autostart() {
+  case "$AUTOSTART" in 0|1) return 0 ;; esac
+  if service_installed; then
+    if autostart_on; then AUTOSTART=1; else AUTOSTART=0; fi
+    return 0
+  fi
+  AUTOSTART=1
+  if [ "$TTY" = 1 ]; then
+    say ""
+    say "  The proxy can start by itself, in the background, every time this computer"
+    say "  starts (on a desktop: when you log in). You can change this later in the menu."
+    yesno "  Start it by itself? [Y/n] " y || AUTOSTART=0
+  fi
+}
 service_running() { # this service, not just something on the port
   if is_macos; then launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -q 'state = running'
   else systemctl --user is-active --quiet "$LABEL.service" 2>/dev/null; fi
@@ -320,7 +363,7 @@ pause_service() {
   else
     systemctl --user stop "$LABEL.service" || warn "could not stop $LABEL"
   fi
-  say "the proxy is stopped; \"Start or restart the proxy\" in this menu starts it again"
+  ok "the proxy is stopped; your apps get no answer until you start it again (menu: \"Start, restart or stop the proxy\")"
 }
 
 restart_service() {
@@ -341,10 +384,11 @@ install_service() {
   if is_macos; then
     mkdir -p "$HOME/Library/LaunchAgents"
     sed -e "s|__NODE__|$NODE_BIN|g" -e "s|__PROXY__|$INSTALL_DIR/src/proxy.mjs|g" -e "s|__LOG__|$LOG_FILE|g" \
-      -e "s|<string>$OLD_LABEL</string>|<string>$LABEL</string>|" "$(template plist)" >"$PLIST"
+      -e "s|<string>$OLD_LABEL</string>|<string>$LABEL</string>|" "$(template plist)" >"$PLIST.tmp.$$"
+    if [ "$AUTOSTART" = 0 ]; then rm -f "$PLIST"; mv "$PLIST.tmp.$$" "$PLIST_OFF"; else rm -f "$PLIST_OFF"; mv "$PLIST.tmp.$$" "$PLIST"; fi
     stop_service
     free_port
-    start_service || die "could not start the launchd service ($LABEL); start it manually: launchctl load -w $PLIST"
+    start_service || die "could not start the launchd service ($LABEL); start it manually: launchctl load $(active_plist)"
   elif have systemctl; then
     if ! systemctl --user show-environment >/dev/null 2>&1; then
       warn "no systemd user session here (log in as this user over SSH or on the console, not with su/sudo)"
@@ -360,6 +404,7 @@ install_service() {
     # service, another user's) would answer in its place
     systemctl --user stop "$LABEL.service" 2>/dev/null || true
     free_port
+    if [ "$AUTOSTART" = 0 ]; then systemctl --user disable "$LABEL.service" >/dev/null 2>&1 || true; fi
     start_service || warn "could not start it: systemctl --user start $LABEL"
     ensure_linger
   else
@@ -735,6 +780,7 @@ migrate_old_names() {
       done
     fi
     rm -f "$OLD_UNIT" "$OLD_PLIST"
+    [ "$AUTOSTART" != ask ] || AUTOSTART=1 # it started by itself before the move
     if ! is_macos && have systemctl; then systemctl --user daemon-reload 2>/dev/null || true; fi
     ok "removed the old service $OLD_LABEL"
   fi
@@ -763,7 +809,7 @@ migrate_old_names() {
 
 uninstall() {
   stop_service
-  rm -f "$PLIST" "$UNIT"
+  rm -f "$PLIST" "$PLIST_OFF" "$UNIT"
   rm -f "$PLUGIN_DIR/venice-web-nul-sanitizer.ts"
   if [ "$SYNC" != 0 ] && [ -f "$INSTALL_DIR/src/sync.mjs" ] && [ -f "$CONFIG_FILE" ]; then
     node "$INSTALL_DIR/src/sync.mjs" --remove --config "$CONFIG_FILE" || true
@@ -871,9 +917,37 @@ menu_status() {
   account=$(signed_in_as || true)
   port=$(env_get VENICE_WEB_PORT); port=${port:-3456}
   address=$(env_get VENICE_WEB_HOST); address=${address:-127.0.0.1}
-  if HOST=$address wait_once "$port"; then running="${C_GREEN}running${C_OFF}"; else running="${C_YELLOW}not running${C_OFF}"; fi
-  printf '   %s%-9s%s %s\n' "$C_DIM" "Account" "$C_OFF" "${account:-${C_YELLOW}not signed in${C_OFF}}"
-  printf '   %s%-9s%s %s:%s  (%s)\n' "$C_DIM" "Address" "$C_OFF" "$address" "$port" "$running"
+  row() { printf '   %s%-10s%s %s\n' "$C_DIM" "$1" "$C_OFF" "$2"; }
+  row Account "${account:-${C_YELLOW}not signed in${C_OFF}}"
+  row Address "$address:$port"
+  if HOST=$address wait_once "$port"; then row Running "${C_GREEN}yes${C_OFF}"; else row Running "${C_YELLOW}no${C_OFF}"; fi
+  if autostart_on; then row Autostart "${C_GREEN}yes${C_OFF}"; else row Autostart "${C_YELLOW}no${C_OFF}"; fi
+}
+
+# Start, restart or stop, depending on whether it runs. Returns 1 for "Back".
+control_proxy() {
+  say ""
+  if service_running; then
+    say "  The proxy is running."
+    say "  1) Restart it (picks up new settings and a new sign-in)"
+    say "  2) Stop it (your apps get no answer until you start it again)"
+    say "  0) Back"
+    ask "Choose [1]: " 1
+    case "$REPLY" in
+      1) restart_checked ;;
+      2) pause_service ;;
+      *) return 1 ;;
+    esac
+  else
+    say "  The proxy is stopped."
+    say "  1) Start it"
+    say "  0) Back"
+    ask "Choose [1]: " 1
+    case "$REPLY" in
+      1) restart_checked ;;
+      *) return 1 ;;
+    esac
+  fi
 }
 
 wait_once() { # wait_once port: the proxy answers /health right now
@@ -896,21 +970,20 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     say "   installed in $INSTALL_DIR"
     menu_status
     say ""
-    say "  1) Update the code and restart (keeps the sign-in and the settings)"
+    say "  1) Show how to connect your apps"
     say "  2) Sign in again"
-    say "  3) Change who can reach it (address, port, API key)"
+    say "  3) Change who can use it (this computer / other devices, port, API key)"
     say "  4) Choose which models your apps see (all, long-context only, or one by one)"
-    say "  5) Diagnose a problem (signed out, blocked connection, not running...)"
-    say "  6) Start or restart the proxy"
-    say "  7) Stop the proxy (until you start it again, or the computer restarts)"
+    say "  5) Start, restart or stop the proxy"
+    if autostart_on; then say "  6) Stop starting it by itself"; else say "  6) Start it by itself when the computer starts"; fi
+    say "  7) Update to the latest version (keeps the sign-in and the settings)"
     say "  8) Show the end of the log"
-    say "  9) Uninstall"
+    say "  9) Diagnose a problem (signed out, blocked connection, not running...)"
+    say "  10) Uninstall"
     say "  0) Quit"
-    ask "Choose [0]: " 0
+    ask "Choose [1]: " 1
     case "$REPLY" in
-      1) MODE=update
-         step 1/6 "Node.js and curl"; ok "Node.js $NODE_MAJOR, curl"
-         break ;;
+      1) show_details ;;
       2) if sign_in force; then restart_checked; ok "signed in as $(signed_in_as)"; else warn "not signed in"; fi ;;
       3) settle_settings ask; restart_checked
          if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
@@ -919,11 +992,18 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
            restart_checked
            if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
          fi ;;
-      5) run_doctor || true; show_details ;;
-      6) restart_checked ;;
-      7) pause_service ;;
+      5) control_proxy || continue ;;
+      6) if autostart_on; then
+           set_autostart 0 && ok "it no longer starts by itself (it keeps running until you stop it or the computer restarts)"
+         else
+           set_autostart 1 && ok "it starts by itself when the computer starts"
+         fi ;;
+      7) MODE=update
+         step 1/6 "Node.js and curl"; ok "Node.js $NODE_MAJOR, curl"
+         break ;;
       8) show_logs || true ;;
-      9) if yesno "Remove the proxy? [y/N] " n; then
+      9) run_doctor || true; show_details ;;
+      10) if yesno "Remove the proxy? [y/N] " n; then
            if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
            uninstall
            exit 0
@@ -1028,6 +1108,7 @@ fi
 # ------------------------------------------------------------------- service
 
 if [ "$SERVICE" = 1 ]; then
+  settle_autostart
   install_service
   if service_installed && wait_for_proxy; then
     if service_running; then ok "the proxy is running"

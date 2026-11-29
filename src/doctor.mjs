@@ -113,7 +113,7 @@ async function main() {
     running = await proxyHealth()
     check(running.response.ok, `proxy is running on ${host}:${port}`, running.body.account ? `signed in as ${running.body.account}` : '')
   } catch (error) {
-    check(false, `proxy is running on ${host}:${port}`, `not reachable (${error.message})`, menuHint('Start or restart the proxy'))
+    check(false, `proxy is running on ${host}:${port}`, `not reachable (${error.message})`, menuHint('Start, restart or stop the proxy'))
   }
 
   if (hasSession) {
