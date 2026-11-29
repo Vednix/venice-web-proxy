@@ -43,6 +43,10 @@ If the message says `(fetch)`, the request went through Node's own HTTP client, 
 
 Logging out of venice.ai in the browser invalidates `__client` - sign in again, then rerun the login command.
 
+## Windows: the proxy does not answer
+
+Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\opencode\venice-web\proxy.log`. *Restart the proxy* in the same menu starts it again. The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there, it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
+
 ## `403` "Attention Required!" / the installer says BLOCKED
 
 Cloudflare does not let this machine use the web app's inference route, whatever the cookie. It decides per IP (datacenter and VPN ranges are blocked more often) and per TLS client. Check it without signing in:

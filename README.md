@@ -1,478 +1,183 @@
 # venice-web-proxy
 
-**Use your venice.ai *web* subscription, the unlimited one, from any OpenAI-compatible client (OpenCode, Codex, Open WebUI, Jan, scripts) without spending API credits.**
+**Use the AI models of your venice.ai subscription in your favourite apps (Open WebUI, Jan, OpenCode, Codex and anything that talks to the OpenAI API), with the unlimited web chat instead of paid API credits.**
 
-Venice's API is metered: a Pro account includes only **$1/month** of API spend, and the docs say plainly that "a paid subscription does not include free or unlimited API usage". The venice.ai **web app** is the opposite: text chat on the web models is unlimited on Pro and above.
-
-This proxy talks to the web app's own endpoints (`clerk.venice.ai` for the session, `outerface.venice.ai` for inference) with your venice.ai login cookie, and answers as a normal OpenAI-compatible API (`/v1/chat/completions`, `/v1/models`, `/v1/images/*`).
+Venice's API is billed separately: a Pro account includes only $1 a month of API use. Chat on the venice.ai **website** is unlimited on Pro. This proxy runs on your computer (or a server), signs in to the website with your own login, and offers its models to your apps as if it were the OpenAI API.
 
 ```
-OpenCode, Codex,  ──HTTP──>  this proxy  ──HTTPS + your session cookie──>  venice.ai web models
-Open WebUI, Jan              :3456/v1
+Open WebUI, Jan,  ───>  venice-web-proxy  ───>  venice.ai web chat
+OpenCode, Codex         (your computer           (your account,
+                         or your server)          unlimited models)
 ```
 
-- No Venice API key, no credits, no password stored: only the long-lived Clerk `__client` cookie of a signed-in browser.
-- 28 free web models (DeepSeek, Qwen, GLM, Gemma, NVIDIA Nemotron, Aion, TEE-hosted variants) and 7 free image models.
-- Tool calls work (emulated, see [docs/PROTOCOL.md](docs/PROTOCOL.md)); so do images and documents (PDF, office files, text).
-- Zero runtime dependencies: Node 22+ and the system `curl`.
+- 28 free text models (DeepSeek, GLM, Qwen, Gemma, NVIDIA Nemotron and more) and 7 free image models.
+- Agents work: tool calls, images and documents (PDF, Word, Excel, text) go through.
+- Your Venice password is never stored; the proxy keeps only your login cookie, on your machine.
 
-> Continued from [CanArslanDev/opencode-venice-web](https://github.com/CanArslanDev/opencode-venice-web) (MIT) as a separate project. This version has the current free models, routes each model to the Venice route that really serves it, gives clients the measured context limits, and runs as a server for clients on other machines.
+> This is an unofficial project, not affiliated with Venice.ai. It uses the website's own endpoints, which Venice may change at any time. It continues [CanArslanDev/opencode-venice-web](https://github.com/CanArslanDev/opencode-venice-web) (MIT) as a separate project.
 
 ---
 
 ## Install
 
-Pick the setup that matches yours:
+### Windows 10 and 11
 
-| You want | Read |
-| --- | --- |
-| Everything on one computer (desktop or laptop, usually with OpenCode) | [One computer](#one-computer) |
-| The proxy on a server (VPS, home server, VM) and the chat app or agent on other computers | [A server for other computers](#a-server-for-other-computers) |
-| The proxy on Windows | [Windows](#windows) |
+Open **PowerShell** (Start menu, type `powershell`), paste this line and press Enter:
 
-Requirements on the machine that runs the proxy: **Node 22 or newer**, `curl` and `git`. Debian 12 ships Node 18 and Debian 13 Node 20, which are too old: install Node 22 from [NodeSource](https://github.com/nodesource/distributions) or with your version manager. macOS: `brew install node`.
+```powershell
+irm https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.ps1 | iex
+```
 
-### One computer
+No administrator rights are needed (only Windows' own approval to install Node.js, or to open the firewall when other devices will use the proxy). The installer:
 
-Sign in to venice.ai in Brave, Chrome, Edge or Chromium on that computer, then:
+1. installs Node.js if it is missing (through `winget`; Windows may ask for approval);
+2. checks that Venice can be reached from your internet connection;
+3. asks whether only this computer will use the proxy, or other devices too;
+4. asks for your venice.ai login cookie (see [Signing in](#signing-in));
+5. starts the proxy in the background, now and every time you sign in to Windows;
+6. shows the address and key to put into your apps.
+
+Later, open **Venice Web Proxy** from the Start menu to update, sign in again, change settings, see the log or uninstall.
+
+### macOS and Linux
+
+Open a terminal and run:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
 ```
 
-(or `git clone https://github.com/Vednix/venice-web-proxy.git && cd venice-web-proxy && ./install.sh`)
+You need **Node.js 22 or newer**, `curl` and `git` (macOS: `brew install node`; on Debian/Ubuntu the packaged Node is too old, use [NodeSource](https://github.com/nodesource/distributions)). It asks the same questions as on Windows. If you are signed in to venice.ai in Brave, Chrome, Edge or Chromium on that computer, the installer reads the login from the browser by itself. It runs the proxy as a background service (launchd or systemd) and, when OpenCode is installed, adds the models to it. Run the same command again, or `sh ~/.local/share/opencode-venice-web/install.sh`, for the menu.
 
-The installer:
+### A server for other devices (VPS, home server)
 
-1. checks that Cloudflare lets this computer reach Venice (see [Is my machine blocked?](#is-my-machine-blocked));
-2. copies the code to `~/.local/share/opencode-venice-web`;
-3. asks who will use the proxy: answer **1, only this computer**;
-4. signs in by reading the venice.ai cookie from your browser;
-5. adds the `venice-web` provider to OpenCode's `opencode.json`, when OpenCode is installed (`--default` also makes it OpenCode's default model);
-6. starts a background service (launchd on macOS, systemd on Linux) on `127.0.0.1:3456`.
+Install the proxy once on a server, use it from any computer or phone. The server needs no browser and no desktop.
 
-Then **restart OpenCode** and pick a model such as `venice-web/deepseek-v4-1-flash-uncensored`. Other clients use `http://127.0.0.1:3456/v1` with any API key.
+1. Log in to the server over SSH as a **normal user** (not root), with Node.js 22+, `curl` and `git` installed.
+2. Run the macOS/Linux command above and answer:
+   - *Who will use the proxy?* **2, other computers too.** It listens on all network interfaces and gets a random API key.
+   - *Sign in:* **2, paste the cookie** (see [Signing in](#signing-in)).
+   - *Keep the proxy running after you log out?* **Yes.**
+3. Open the port in the firewall, ideally only for the devices that use it: `sudo ufw allow from <your IP> to any port 3456 proto tcp`. On a cloud server, also in the provider's firewall.
 
-### A server for other computers
+Venice sits behind Cloudflare, which blocks some internet addresses, datacenters more often than homes. The installer checks this before it changes anything. If it says **BLOCKED**, the proxy cannot work from that server; see [Is my connection blocked?](#is-my-connection-blocked).
 
-The proxy runs on the server; the clients reach it over the network at `http://<server IP>:3456/v1` with an API key. The server needs no browser, no OpenCode and no desktop.
+The connection between your apps and the server is plain HTTP, so on a network you do not trust, the key and the chats can be read on the way. Put an HTTPS reverse proxy or a VPN in front if that matters to you.
 
-1. **Check Cloudflare first.** Venice sits behind Cloudflare, which blocks some IPs (datacenter ranges are the usual suspects). The installer checks this before it changes anything; to check by hand, see [Is my machine blocked?](#is-my-machine-blocked).
-2. **Log in as a normal user** over SSH (not root, not through `su`/`sudo`: the background service is a systemd *user* service), with Node 22, `curl` and `git` installed.
-3. **Run the installer:**
+---
 
-   ```sh
-   curl -fsSL https://raw.githubusercontent.com/Vednix/venice-web-proxy/main/install.sh | sh
-   ```
+## Signing in
 
-   - *Who will use the proxy?* Answer **2, other computers too**. The proxy listens on `0.0.0.0` and gets a random API key.
-   - *Sign in:* pick **2, paste the cookie**. On a computer where you are signed in to venice.ai, open venice.ai, press F12, pick the Network tab, reload, click a request to `clerk.venice.ai`, and copy the whole `cookie` request header (it holds `__client=…`) and the `user-agent` header. The cookie is not shown while you paste it.
-   - *Keep the proxy running after you log out?* Answer **yes** (`loginctl enable-linger`), or the service stops when your SSH session ends.
+The proxy needs the login of a browser where you are signed in to venice.ai. On macOS and Linux the installer can read it from the browser on the same computer. Otherwise (Windows, a server, Firefox, Safari) you copy it once:
 
-   It ends with the connection details: the base URL, the API key and the firewall note. Without questions: `sh -s -- --yes --public --cookie-file cookie.txt --ua "<user agent>" --linger`.
-4. **Open the port**, ideally only for the computers that use it:
+1. On any computer, open **https://venice.ai** in Chrome or Edge and sign in.
+2. Press **F12** to open the developer tools and pick the **Network** tab.
+3. Press **F5** to reload the page, type `clerk` in the filter box and click one of the requests.
+4. Under **Headers → Request Headers**, right-click the value of **cookie** and choose **Copy value**. It contains `__client=…`.
+5. Paste it into the installer when it asks (it stays hidden). Then copy the value of **user-agent** from the same list and paste that too.
 
-   ```sh
-   sudo ufw allow from <client IP> to any port 3456 proto tcp
-   ```
+The cookie is your login: paste it only into the installer and never share it. It lasts a long time; if you sign out of venice.ai in that browser, it stops working and you sign in again from the menu. Do not copy the proxy's session file between computers: Venice renews the cookie as it is used, and two proxies sharing one sign each other out.
 
-   On a cloud VPS, also allow it in the provider's firewall or security group.
-5. **Point the clients at it** (next section).
+---
 
-The connection is plain HTTP: the API key and the chats cross the network unencrypted. On a network you do not trust, put the proxy behind a reverse proxy with HTTPS or a VPN; that is up to you. Do not copy `session.json` from a computer whose proxy is running: the cookie rotates on use, and two proxies sharing it sign each other out. Sign in on the server instead.
+## Connect your apps
 
-### Connect a client
+Every app needs two values, which the installer shows at the end (and the menu shows again):
 
-Every client needs the same two values: the **base URL** `http://<server>:3456/v1` (`http://127.0.0.1:3456/v1` on one computer) and the **API key** (any text when the proxy has none). The installer prints both; `sh ~/.local/share/opencode-venice-web/install.sh --status` shows them again. Model ids come from `GET /v1/models`.
+- **Base URL:** `http://127.0.0.1:3456/v1` on the same computer, or `http://<the proxy computer's IP>:3456/v1` from another device;
+- **API key:** the key the installer made, or any text when the proxy is for this computer only.
 
-- **Open WebUI:** Admin Panel → Settings → Connections → OpenAI API → add a connection with the base URL and the key. The models appear in the model picker.
-- **Jan:** add an OpenAI-compatible model provider with the base URL and the key, then add the model ids you want (for example `deepseek-v4-1-flash-uncensored`).
-- **OpenCode on another computer:** clone this repository there (nothing to install) and write the provider with the real context limits of each model:
+| App | Where |
+| --- | --- |
+| **Open WebUI** | Admin Panel → Settings → Connections → OpenAI API → add a connection with the base URL and the key. The models show up in the model picker. |
+| **Jan** | Settings → model providers → add an OpenAI-compatible provider with the base URL and the key, then add the models you want, for example `deepseek-v4-1-flash-uncensored`. |
+| **OpenCode** (same computer) | The installer adds the `venice-web` provider; restart OpenCode and pick `venice-web/deepseek-v4-1-flash-uncensored`. |
+| **OpenCode** (another computer) | Download this repository there and run `node src/sync.mjs --base-url http://<server>:3456/v1 --api-key <key> --default`. It writes every model with its real limits. |
+| **Codex** | See below. |
+| **Anything else** | Any OpenAI client or library: `base_url` = the base URL, `api_key` = the key. |
 
-  ```sh
-  node src/sync.mjs --base-url http://<server>:3456/v1 --api-key <key> --default
-  ```
+Codex, in `~/.codex/config.toml`:
 
-- **Codex:** in `~/.codex/config.toml`
+```toml
+model = "deepseek-v4-1-flash-uncensored"
+model_provider = "venice-web"
+model_reasoning_effort = "low"   # fewer tool-call hiccups, see docs/REFERENCE.md
 
-  ```toml
-  model = "deepseek-v4-1-flash-uncensored"
-  model_provider = "venice-web"
-
-  [model_providers.venice-web]
-  name = "Venice web"
-  base_url = "http://<server>:3456/v1"
-  env_key = "VENICE_WEB_API_KEY"   # export VENICE_WEB_API_KEY=<key>
-  wire_api = "chat"
-  ```
-
-  For tool-heavy work set `model_reasoning_effort = "low"`: see [Limitations](#limitations-read-these).
-- **Anything else:** an OpenAI client with `base_url` and `api_key`.
-
-### Windows
-
-The installer is for macOS and Linux. On Windows 10/11 (which ship `curl`), with Node 22 and git:
-
-```powershell
-git clone https://github.com/Vednix/venice-web-proxy.git
-cd venice-web-proxy
-node src/preflight.mjs        # is this machine blocked?
-node src/login.mjs --cookie - --ua "<your browser's user agent>"   # paste the cookie, Enter, Ctrl+Z, Enter
-node src/sync.mjs --default   # only if OpenCode runs here
-node src/proxy.mjs            # keep this window open
-```
-
-Reading the cookie straight out of a browser works only on macOS and Linux, so on Windows copy it as described in step 3 of [A server for other computers](#a-server-for-other-computers). Settings (address, port, API key) go into `%USERPROFILE%\.config\opencode\venice-web\env` as `VENICE_WEB_HOST=…` lines, see [Configuration](#configuration). To start it with Windows, add `node <path>\src\proxy.mjs` to the Task Scheduler.
-
-### Is my machine blocked?
-
-Cloudflare in front of Venice decides per IP and per TLS client whether the web app's inference route answers. Check before you sign in:
-
-```sh
-node src/preflight.mjs   # in a clone: ok / BLOCKED / unknown
-```
-
-Without a clone, the same check with curl alone:
-
-```sh
-UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
-TLS=$(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.3)
-curl -sS --http1.1 $TLS -A "$UA" -o /dev/null -D - -X POST -H 'content-type: application/json' \
-  --data '{}' https://outerface.venice.ai/api/inference/chat | grep -iE '^HTTP/|^cf-mitigated|^content-type'
-```
-
-A JSON answer (`400` or `401`, `content-type: application/json`) means the machine gets through. `403` with `text/html`, or a `cf-mitigated` header, means Cloudflare blocks it: the proxy cannot work from that IP. The final word is `node test/smoke.mjs` after signing in.
-
-### Managing it later
-
-Run the installer again (or `sh ~/.local/share/opencode-venice-web/install.sh`) for a menu:
-
-```
-  1) Update the code and restart (keeps the sign-in and the settings)
-  2) Sign in again
-  3) Change who can reach it (address, port, API key)
-  4) Show the connection details and run the checks
-  5) Show the end of the log
-  6) Uninstall
-```
-
-The same without questions: `--yes` (update), `--login`, `--host`/`--port`/`--api-key`, `--status`, `--logs`, `--uninstall [--purge]`. `./install.sh --help` lists every option.
-
-**After an update, sync OpenCode where it runs.** OpenCode reads the model list, the context limits and the input types from its own `opencode.json`, not from the proxy. The installer reruns the sync on its own machine; on another machine run `node src/sync.mjs` there (it keeps the base URL and the key). Until then the proxy warns once per old model id or prompt past a model's real limit, and `node src/doctor.mjs` reports it.
-
-### By hand
-
-```sh
-npm install -g .              # or run everything with `node src/...` from the clone
-venice-web-preflight          # is this machine blocked?
-venice-web-login              # reads the cookie from your browser
-venice-web-sync --default     # writes the OpenCode provider
-venice-web                    # starts the proxy on 127.0.0.1:3456
-venice-web-doctor             # checks everything
+[model_providers.venice-web]
+name = "Venice web"
+base_url = "http://<server>:3456/v1"
+env_key = "VENICE_WEB_API_KEY"   # then: set or export VENICE_WEB_API_KEY=<key>
+wire_api = "chat"
 ```
 
 ---
 
-## How it works
+## Which model to pick
 
-| Step | Endpoint | Notes |
+| For | Model | Reads up to |
 | --- | --- | --- |
-| Session cookie | `venice.ai` cookie jar | long-lived Clerk `__client`, read straight out of the browser |
-| Session JWT | `POST clerk.venice.ai/v1/client/sessions/<id>/tokens` | ~60 s lifetime, refreshed by the proxy, single-flight |
-| Client attestation | `POST outerface.venice.ai/api/app/user/client_attestation/mint` | short-lived token, cached 5 minutes |
-| Inference | `POST outerface.venice.ai/api/inference/chat/agents/ad-hoc` (agent route) or `/api/inference/chat` (classic route) | per model, see [Models](#models) |
-| Tool calls | emulated | the web endpoint does not accept OpenAI `tools` |
+| Long coding sessions, best overall | `deepseek-v4-1-flash` | ~580k tokens |
+| The largest context | `z-ai-glm-5-3-flash` | ~640k tokens |
+| Everyday use, fewest refusals (default) | `deepseek-v4-1-flash-uncensored` | ~300k tokens |
+| Pictures and screenshots | `qwen3-vl-235b-a22b` | ~40k tokens |
+| Quick short tasks | `qwen3-coder-480b-a35b-instruct-turbo` | ~40k tokens |
 
-The proxy exposes:
+Most other models read only about 40k tokens (a long conversation gets cut from the start), so for long work stay with the first three. Every model, the measured limits and what "route" means: [docs/MODELS.md](docs/MODELS.md). `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash` are free on Pro in the website's model picker even though Venice's catalogue marks them as billed: watch your credit balance the first time.
 
-| Route | Purpose |
-| --- | --- |
-| `GET /health` | liveness + signed-in account (without the API key: only whether it is up) |
-| `GET /v1/models` | the free web catalogue |
-| `POST /v1/chat/completions` | streaming and non-streaming chat, with tool emulation |
-| `POST /v1/images/generations`, `/v1/images/edits`, `GET /v1/images/models` | [image generation and editing](#image-generation-and-editing) |
-| `POST /reload` | drop cached token/attestation (after re-login) |
-
-Full details, including the exact request/response shapes and the tool-emulation protocol, are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Images can be generated too (`/v1/images/generations`): [docs/IMAGES.md](docs/IMAGES.md).
 
 ---
 
-## Models
+## Updating and uninstalling
 
-Only models the web catalogue marks as free (`usesCredits: false`) are exposed - picking a credit-billed model through this proxy would silently spend your API balance, so they are left out on purpose. Two exceptions, `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash`: the catalogue flags them as billed, but the web model picker shows them to Pro accounts with no pay-per-use price (checked 2026-11-25). Keep an eye on your credit balance the first time you use them.
+- **Windows:** Start menu → **Venice Web Proxy** → *Update* or *Uninstall*.
+- **macOS / Linux:** run the install command again (or `sh ~/.local/share/opencode-venice-web/install.sh`) and pick *Update* or *Uninstall*. Without questions: `--yes`, `--uninstall`, `--status`, `--logs`; `--help` lists everything.
 
-| Family | Model ids |
-| --- | --- |
-| DeepSeek | `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash` (1017), `deepseek-v4-1-flash-classic`, `deepseek-ai-DeepSeek-V3.2` |
-| Qwen | `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-coder-480b-a35b-instruct-turbo`, `qwen3-vl-235b-a22b` |
-| GLM | `z-ai-glm-5-3-flash`, `z-ai-glm-5-3-flash-classic`, `zai-org-glm-5.2`, `zai-org-glm-4.7-app`, `olafangensan-glm-4.7-flash-heretic` |
-| NVIDIA | `nvidia-nemotron-3-ultra-550b-a55b`, `nvidia-nemotron-3-nano-30b-a3b` |
-| Gemma | `google-gemma-4-31b-it`, `google-gemma-4-26b-a4b-it`, `gemma4-uncensored` |
-| Venice | `venice-uncensored-1-2`, `venice-uncensored-role-play` |
-| Aion | `aion-labs-aion-3-0`, `aion-labs-aion-3-0-mini` |
-| TEE / E2EE hosted | `e2ee-gpt-oss-120b-p`, `e2ee-qwen3-6-35b-a3b`, `e2ee-gemma-4-26b-a4b-uncensored-p`, `e2ee-qwen-2-5-7b-p`, `e2ee-qwen3-vl-30b-a3b-p` |
+Updating keeps your sign-in and settings. If OpenCode runs on another computer, run `node src/sync.mjs` there after an update so it learns about new models and limits.
 
-### Which model to pick
+## Is my connection blocked?
 
-Picked by what was measured through this proxy (2026-11-25/26): the context each model really reads, whether it reads images itself, and how it did with tool calls. This is not a quality benchmark; try two or three on your own work.
-
-| Use | Model | Context it really reads | Output | Reasoning | Images | Route |
-| --- | --- | --- | --- | --- | --- | --- |
-| Long coding sessions (best overall) | `deepseek-v4-1-flash` (DeepSeek V4.1 Flash 1017) | ~580k | 131k | yes | yes | agent |
-| Long sessions, the largest context | `z-ai-glm-5-3-flash` (GLM 5.3 Flash) | ~640k | 131k | yes | yes | agent |
-| Default, fewest refusals | `deepseek-v4-1-flash-uncensored` | ~300k | 131k | yes | yes | agent |
-| Large context with `temperature` / `max_tokens` | `zai-org-glm-5.2` (GLM 5.2) | ~470k | 131k | yes | no | classic |
-| DeepSeek 1017 / GLM 5.3 Flash with `temperature` / `max_tokens`, faster first token | `deepseek-v4-1-flash-classic`, `z-ai-glm-5-3-flash-classic` | ~540k / ~570k | 131k | yes | yes | classic |
-| Medium sessions with images | `qwen-3-8-27b` (Qwen 3.8 27B) | ~150k | 65k | yes | yes | classic |
-| Short coding tasks | `qwen3-coder-480b-a35b-instruct-turbo` (Qwen 3 Coder 480B) | ~40k | 65k | no | no | classic |
-| Reading screenshots and pictures | `qwen3-vl-235b-a22b` (Qwen3 VL 235B) | ~40k | 16k | no | yes | classic |
-| Titles and summaries (`small_model`) | `qwen3-5-35b-a3b` (Qwen 3.5 35B) | ~40k | 16k | yes | yes | classic |
-
-All 28 model ids take tool calls and documents (PDF, .md, office files). The three agent-route models passed 27/27 tool-call checks; the classic-route models passed the basic checks, but the stress suite has not been run on them yet. Less suited for OpenCode: the Aion models (they sometimes answer with nothing, the proxy retries), the small-context TEE models (`e2ee-qwen3-6-35b-a3b` and `e2ee-qwen-2-5-7b-p` ~20k, `e2ee-qwen3-vl-30b-a3b-p` ~12k) and `venice-uncensored-role-play` (4k output). Every other model reads about 40k tokens; the table in [docs/PROTOCOL.md §2d](docs/PROTOCOL.md) lists them all.
-
-**Both routes for DeepSeek 1017 and GLM 5.3 Flash.** `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash` use the agent route; `deepseek-v4-1-flash-classic` and `z-ai-glm-5-3-flash-classic` are the same models on the classic route. The classic ones read a little less (~540k / ~570k instead of ~580k / ~640k) and stop a response after 15 minutes, but honour `temperature`, `top_p` and `max_tokens`, skip Venice's ~3k-token hidden agent prompt and answer the first token faster (0.6-0.8 s instead of 0.9-1.3 s). DeepSeek 1017 refused a little more on the classic route in testing. DeepSeek Uncensored has no classic variant: the classic route reads only ~36k tokens of it.
-
-**Which route a model uses.** Venice has two chat routes. The agent route (the web app's agentic chat) really runs only `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash`; asked for any other model it quietly answers with DeepSeek V4.1 Flash Uncensored. Every other model therefore goes through the classic route (the web app's ordinary chat), which serves the model you picked. The proxy logs a warning whenever Venice says it answered with a different model. `VENICE_WEB_CHAT_ROUTE=agent` or `classic` forces one route for all models. Measurements: [docs/PROTOCOL.md §2d](docs/PROTOCOL.md).
-
-What that means for each model:
-
-- **Context.** The classic route reads far less than the catalogue says: about 40k tokens for most models (about 150k for `qwen-3-8-27b`, 20k or 12k for some TEE models), and it drops the start of a longer prompt without saying so. The agent route does not truncate but **compacts**: past about 77% of the catalogue context (Venice counts characters / 3.2) it replaces the prompt with a ~5k-character summary, again without an error. Measured limits of the three agent models: `deepseek-v4-1-flash-uncensored` ~300k (catalogue 524k), `deepseek-v4-1-flash` ~580k (1M), `z-ai-glm-5-3-flash` ~640k (1M). The sync gives OpenCode these real limits, so OpenCode compacts the conversation in time, and the proxy logs a warning if Venice compacts anyway. `zai-org-glm-5.2` reads its full context; for long coding sessions use it or one of the three agent models.
-- **Output.** The three agent models write up to 131072 tokens (DeepSeek Uncensored even past that on the agent route); the catalogue limit is what OpenCode gets, capped at a fifth of the context window.
-- **Images.** Only models that read a picture themselves are marked with `image` input: the three DeepSeek/GLM agent models, `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-vl-235b-a22b`, `venice-uncensored-1-2`, the three Gemma models and `e2ee-qwen3-vl-30b-a3b-p`. Venice answers an image sent to any other model with Qwen 3.5 35B instead.
-- **Documents.** Every model takes PDFs and the other document types. On the classic route the proxy sends the document's text (Venice extracts it from the PDF first).
-- **Sampling.** `temperature`, `top_p` and `max_tokens` work on classic-route models; the agent route ignores them.
-
-`e2ee-qwen3-8-27b` is gone: it failed on every request on the classic route. The old id now points at `qwen-3-8-27b`. Rerun `venice-web-sync` after updating so OpenCode gets the new limits and input types (see [Managing it later](#managing-it-later)).
-
-The catalogue lives in [`src/lib/models.mjs`](src/lib/models.mjs); edit it and rerun `venice-web-sync` if Venice adds models. If the web catalogue ships a model you want, run `GET /v1/models` (or `venice-web-doctor`) after adding it to verify it is reachable.
-
----
-
-## Image generation and editing
-
-The proxy also answers OpenAI's image routes with the free web image models:
+Venice is behind Cloudflare, which refuses some internet addresses (datacenters and VPNs more often than home connections). The installer checks this first. To check by hand, with the repository downloaded: `node src/preflight.mjs` prints **ok**, **BLOCKED** or **unknown**. Without it, on macOS/Linux:
 
 ```sh
-# generate (default model z-image-turbo; size and n are optional)
-curl -s 127.0.0.1:3456/v1/images/generations -H 'content-type: application/json' \
-  -d '{"prompt":"a red bicycle against a blue wall","size":"1024x1024"}' \
-  | python3 -c 'import sys,json,base64; open("out.png","wb").write(base64.b64decode(json.load(sys.stdin)["data"][0]["b64_json"]))'
-
-# edit (multipart, like the OpenAI SDK sends it)
-curl -s 127.0.0.1:3456/v1/images/edits -F image=@photo.png -F 'prompt=make the sky stormy'
+curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.3) \
+  -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36' \
+  -o /dev/null -D - -X POST -H 'content-type: application/json' --data '{}' \
+  https://outerface.venice.ai/api/inference/chat | grep -iE '^HTTP/|^cf-mitigated|^content-type'
 ```
 
-| | models |
-| --- | --- |
-| generate | `z-image-turbo` (default), `chroma`, `wai-illu` (anime), `krea-2-turbo`, `stable-diffusion-3.5-rev2`, `lustify-sdxl`, `lustify-v8` |
-| edit | `firered-image-edit` (default), `qwen-edit-uncensored` |
+`content-type: application/json` (with HTTP 400 or 401) means you get through. HTTP 403 with `text/html`, or a `cf-mitigated` line, means Cloudflare blocks that connection, and the proxy cannot work from it.
 
-Generation goes through the web app's Studio route, which takes the model and its settings directly. Extra fields on `/v1/images/generations`, all optional:
+## Good to know
 
-| field | what it does |
-| --- | --- |
-| `seed` | fixed seed (0 to 999999999); with `n` > 1 the pictures get `seed`, `seed+1`, … The seed used comes back on each `data[]` item |
-| `negative_prompt` | what to keep out of the picture (`wai-illu`, `stable-diffusion-3.5-rev2`, `lustify-*`) |
-| `aspect_ratio` | `1:1`, `5:4`, `4:3`, `3:2`, `16:9`, `21:9`, `4:5`, `3:4`, `2:3`, `9:16`, `9:21`; instead of `size` |
-| `resolution` | `1K` or `2K`, for `krea-2-turbo` (fixed sizes) |
-| `steps` | sampling steps, up to the model's maximum (30 for `wai-illu`/SD35, 50 for `lustify-*`); `z-image-turbo`, `chroma` and `krea-2-turbo` run a fixed number and refuse it |
-| `cfg_scale` | prompt adherence, for the models that have it (`wai-illu`, SD35, Lustify) |
-| `style_preset` | a style name from the web app's style list, e.g. `Cinematic` |
-| `hide_watermark` | `true` by default |
-| `safe_mode` | Venice's mature filter, `true` by default (adult content is blurred); `false` turns it off |
-| `output_format` | `png` (default) or `webp` |
-| `embed_exif` | `false` by default |
+- **Unofficial.** The website's endpoints are undocumented; when Venice changes them, the proxy needs an update.
+- **Context.** Most models read far less than Venice's catalogue says (see [Which model to pick](#which-model-to-pick)).
+- **Tool calls are emulated** through a text format the model is asked to follow. It works well in practice, and the proxy repairs or retries the rare broken answer. With reasoning set to high, the three DeepSeek/GLM Flash models sometimes stumble on tools; `low` avoids it.
+- **Fair use.** "Unlimited" is the website's fair use, and Cloudflare's bot checks apply.
+- **Not covered:** embeddings, audio, video and the `/responses` API need Venice's official API.
+- **Privacy.** The proxy talks only to `clerk.venice.ai` (login) and `outerface.venice.ai` (models), sends what the website would send, and stores nothing but your login and settings, in `~/.config/opencode/venice-web` (`%USERPROFILE%\.config\opencode\venice-web` on Windows).
 
-A setting the model does not take is answered with a 400 instead of being dropped (Venice itself ignores it silently).
-
-**Discovering the models.** `GET /v1/images/models` lists this instance's image models, generation and edit apart, each with its id, name, whether it is the default, `nsfw`, and the controls it really takes on the active route, with defaults, limits and options. It is built from the same tables and constants the validation uses, so whatever it lists is accepted. With `VENICE_WEB_IMAGE_ROUTE=agent` it lists only the agent's models and the agent's controls (`prompt`, `n`, `size`, `response_format`). `/v1/models` stays the chat model list.
-
-```sh
-curl -s 127.0.0.1:3456/v1/images/models | python3 -m json.tool | head -40
-```
-
-What each model takes, measured one setting at a time against the same seed (2026-11-25):
-
-| model | NSFW | seed | steps | negative_prompt | cfg_scale | style_preset | watermark | webp | prompt limit | notes |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `z-image-turbo` | no | yes | no | no | no | yes | yes | yes | 7500 | |
-| `chroma` | yes | yes | no | no | no | yes | yes | yes | 7500 | output 1.5x the size asked for |
-| `wai-illu` | yes (anime) | yes | yes | yes | yes | yes | yes | yes | 1500 | |
-| `krea-2-turbo` | yes | yes | no | no | no | yes | yes | yes | 5000 | size from `aspect_ratio` + `resolution` |
-| `stable-diffusion-3.5-rev2` | no | yes | yes | yes | yes | yes | yes | yes | 1500 | |
-| `lustify-sdxl` | yes | yes | yes | yes | yes | yes | yes | yes | 1500 | |
-| `lustify-v8` | yes | yes | yes | yes | yes | yes | yes | yes | 1500 | output 1.5x the size asked for |
-
-**NSFW** is what Venice's catalogue says (`apiUncensored`, and for generation `trainedOnAdultContent`, read 2026-11-26). For edits, `qwen-edit-uncensored` is uncensored and `firered-image-edit` is not. On the Studio route adult pictures come back blurred unless the request sends `safe_mode: false`; the other models are not trained for adult content and are the better pick for everything else.
-
-The same seed gives the same picture (byte for byte on most models; `wai-illu` and `lustify-sdxl` vary slightly from run to run). `VENICE_WEB_IMAGE_ROUTE=agent` switches back to Venice's agent route (only `z-image-turbo`, `chroma`, `wai-illu`, and none of the settings above).
-
-- The prompt is used as written.
-- Sizes from 256 to 2048 per side are accepted, rounded to the model's step (8 or 16 pixels) and scaled down to Venice's limit of 1344 per side and 1.5 MP (`krea-2-turbo` at `2K` still returns up to 2688 pixels: there the size comes from `aspect_ratio` + `resolution`). The size reported back is the picture's own.
-- `n` up to 4 runs that many generations in parallel.
-- Edits take PNG, JPEG, WebP or GIF as a file or a base64 data URL; image URLs are not downloaded. `mask` is not supported: describe the change in the prompt. Edits still go through the agent route, so the settings above do not apply to them.
-- `response_format: "url"` returns a `data:` URL, because the proxy stores nothing.
-- OpenAI model names (`dall-e-3`, `gpt-image-1`) get the default model.
-
-## Commands
-
-| Command | What it does |
-| --- | --- |
-| `./install.sh` | install, or the menu when it is installed (`--help` for the options) |
-| `node src/proxy.mjs` | run the proxy in the foreground |
-| `node src/preflight.mjs` | does Cloudflare let this machine reach Venice? (exit 0 ok, 1 blocked, 2 unknown) |
-| `node src/login.mjs` | (re)read the browser cookie and store the session (macOS, Linux) |
-| `node src/login.mjs --browser brave` | pick a browser explicitly |
-| `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
-| `node src/sync.mjs` | add/update the OpenCode provider |
-| `node src/sync.mjs --default` | also set `model` and `small_model` |
-| `node src/sync.mjs --remove` | remove the provider again |
-| `node src/sync.mjs --base-url <url>` | point OpenCode at a proxy on another machine (kept by later syncs) |
-| `node src/sync.mjs --api-key <key>` | the proxy's API key for OpenCode (kept by later syncs) |
-| `node src/doctor.mjs` | diagnose node/session/proxy/config |
-| `npm test` | unit tests for the parser and translator |
-| `node test/smoke.mjs` | end-to-end smoke test against a running proxy |
-
-
----
-
-## Configuration
-
-All settings are optional. They come from the environment or from the **settings file** `~/.config/opencode/venice-web/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (`./install.sh` → menu, or `systemctl --user restart ai.opencode.venice-web`).
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `VENICE_WEB_CONFIG_DIR` | `~/.config/opencode/venice-web` | session file, settings file and log |
-| `VENICE_WEB_ENV_FILE` | `<config dir>/env` | the settings file; empty reads none |
-| `VENICE_WEB_SESSION` | `<config dir>/session.json` | session file path |
-| `VENICE_WEB_PORT` | `3456` | proxy port |
-| `VENICE_WEB_HOST` | `127.0.0.1` | proxy bind address |
-| `VENICE_WEB_API_KEY` | none | key every client must send (`Authorization: Bearer <key>` or `x-api-key`); set it whenever `VENICE_WEB_HOST` is not loopback |
-| `VENICE_WEB_API_KEY_FILE` | none | file whose first line is the key (keep it mode `600`); used when `VENICE_WEB_API_KEY` is empty |
-| `VENICE_WEB_USER_AGENT` | a current desktop Chrome | user agent for a cookie signed in without `--ua`, and for the preflight before signing in |
-| `VENICE_WEB_DEBUG` | off | write every raw model reply to `<config dir>/debug.log` |
-| `VENICE_WEB_DUMP` | off | dump the last translated upstream request |
-| `VENICE_WEB_TRANSPORT` | `auto` | client for the inference host: `auto` (curl when installed), `curl`, `fetch` |
-| `VENICE_WEB_CURL` | `curl` | curl binary to use |
-| `VENICE_WEB_CURL_TLS_ARGS` | auto | extra TLS flags for curl, space separated; auto is `--tlsv1.3` for an OpenSSL build (Linux) and nothing otherwise, empty sends none |
-| `VENICE_WEB_TIMEOUT` | `900000` | per-request upstream timeout (ms) |
-| `VENICE_WEB_JUDGE` | on | `0` turns off the judge that checks whether a turn may end |
-| `VENICE_WEB_JUDGE_MODEL` | `deepseek-v4-1-flash-uncensored` | model for the judge (empty: the request's own model) |
-| `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
-| `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
-| `VENICE_WEB_JUDGE_TIMEOUT` | `45000` | judge timeout (ms); a late judge keeps the reply |
-| `VENICE_WEB_MIDDLEFACE` | `0.1.1128` | `x-venice-middleface-version` header |
-| `VENICE_WEB_CLERK_VERSION` | pinned | Clerk frontend API version query |
-| `OPENCODE_CONFIG` | `~/.config/opencode/opencode.json` | config file `sync.mjs` patches |
-
----
-
-## Security and privacy
-
-- The session file (`~/.config/opencode/venice-web/session.json`, mode `600`) holds your Clerk cookie - treat it like a login token, keep it out of git.
-- Only `clerk.venice.ai` and `outerface.venice.ai` are contacted (inference through the system `curl`; its headers go through a private `0600` file that is deleted as soon as curl has read it, so the token never appears in the process list). The Cloudflare preflight sends one empty request to `outerface.venice.ai`, with no cookie.
-- The proxy listens on loopback by default. Anything that can reach it can use your Venice account: on another address, use an API key (the installer creates one; the proxy and the doctor warn without it) and open the port only to the computers that use it. Without the key `/health` only says whether the proxy is up, not which account it uses.
-- Plain HTTP: on a network you do not trust, the key and the chats can be read on the way. Add HTTPS (a reverse proxy) or a VPN if that matters to you.
-- The settings file holds the API key and is mode `600`, like the session file.
-- No password is stored (unlike password-based proxies). Logging out of venice.ai in the browser invalidates the cookie; `/out` from the browser plus a fresh login fixes it.
-- Requests leave your machine exactly as the web app would send them: same user agent, same headers, no extra telemetry.
-
----
-
-## Limitations (read these)
-
-- **Not the official API.** The web endpoints are undocumented and may change. `middleface` version headers are pinned to what the current web client sends.
-- **Reasoning and tool calls.** `reasoning_effort` maps onto Venice's switch: nothing, `none`, `minimal` and `low` turn reasoning off, `medium` is `adaptive`, `high` and anything above it is `enabled`; `VENICE_WEB_REASONING` overrides it for every request. With reasoning on, the agent-route models sometimes call a tool with their own native syntax instead of the JSON envelope; Venice answers that with "Tool not found" inside the response. Measured with Codex-style requests: 11-27% of first attempts with reasoning, 1 step in 389 requests without. The proxy stops such a response at the first native call and asks again without reasoning (89 of 90 expected tool calls came through), but each one costs a few seconds, so for tool-heavy work set the effort to `low` or `VENICE_WEB_REASONING=disabled`. Details: [docs/PROTOCOL.md §4.7](docs/PROTOCOL.md).
-- **Tool calls are emulated.** The web endpoint ignores OpenAI `tools`, so the model answers with a JSON envelope that the proxy turns into `tool_calls`. This is reliable in practice (see [docs/PROTOCOL.md](docs/PROTOCOL.md) for the measured technique) but it is a prompt contract, not a native feature: `tool_choice: required` is advisory, and with tools in the request the answer arrives buffered rather than token-by-token (reasoning still streams live).
-- **Sampling controls only on the classic route.** `temperature`, `top_p` and `max_tokens` are applied for classic-route models and ignored on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash`).
-- **Small context on most models.** The classic route reads about 40k tokens on most models and cuts longer prompts from the start silently; the agent route summarises prompts past ~300k (DeepSeek Uncensored) or ~600k tokens (the other two). See [Models](#models).
-- **Unlimited, not infinite.** Venice's fair-use and Cloudflare bot checks apply. A Cloudflare challenge surfaces as HTTP 401 with a "refresh the cookies" message.
-- **Images: what is sent.** The images of your latest message go to the model as images, on every step of the work they start. Images from earlier messages stay in the history as `[image]` and are not sent again. Only pictures inside the request (data URLs, which is what OpenCode sends) are used, up to 10 per message; the proxy never downloads an image from a URL.
-- **Documents: what is sent.** OpenAI `file` parts (`{"type":"file","file":{"filename","file_data"}}`, what OpenCode sends for a PDF) of your latest message go to Venice with their bytes, up to 10 per message and 100 MB each, and Venice extracts the text. Accepted: pdf, txt, md, csv, json, xml, rtf, doc, docx, xls, xlsx, ppt, pptx, odt, ods, odp, epub and any `text/*`. Anything else (a zip, a `file_id` reference, a URL) is answered with a 400 that says why, instead of being dropped silently. Files from earlier messages stay in the history as `[file: name]`.
-- **Web session, not API route.** Anything that needs the official API surface (embeddings, video, `/responses`) still has to use `api.venice.ai` with an API key. Both can coexist in OpenCode - the installer only *adds* a provider.
-
-### NUL bytes and `400 Invalid request parameters`
-
-Reading a binary file with `grep -a`, `cat` or `tail` puts NUL bytes into a tool result, from there into the stored conversation, and from there into every later request. The web inference endpoint tolerates NUL bytes in most places but rejects them inside `systemPrompt` with `String must not contain null bytes`, which breaks that session for good.
-
-The proxy handles this on its own, so `venice-web` needs no plugin:
-
-* a request body with a raw control byte is repaired before parsing,
-* every string in the outgoing payload is scrubbed (NUL becomes a space) and logged.
-
-Installing `--with-nul-plugin` adds a small OpenCode plugin (`packaging/opencode-nul-sanitizer.ts`, copied to `~/.config/opencode/plugins/`) that does the same for **every other provider** you use from OpenCode. It is redundant for `venice-web` but the official Venice API has the same limit, so it is worth having if you switch providers per session. Use `/fix-nuls` style history cleanups as usual.
-
----
+The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Troubleshooting
 
-Start with `node src/doctor.mjs` (or `./install.sh --status`, which also prints the connection details). The full list - Cloudflare challenges, expired sessions, "tools do not work", a turn with no output, port conflicts, service logs - is in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+- **Nothing works:** run the checks: menu → *Show how to connect, and run the checks* (or `node src/doctor.mjs`).
+- **"refresh the cookies" / HTTP 401:** your login expired; menu → *Sign in again*.
+- **"Attention Required!" / HTTP 403:** Cloudflare blocks the connection; see [Is my connection blocked?](#is-my-connection-blocked).
+- **An app shows old models or limits:** update, then (OpenCode on another computer) run the sync there.
 
-Common ones:
+More: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-```sh
-node src/login.mjs                       # everything auth related
-node src/sync.mjs                        # provider missing from /models, or after an update
-tail -f ~/.config/opencode/venice-web/proxy.log   # see each request and tool call (or ./install.sh --logs)
-node src/preflight.mjs                   # requests fail with "Attention Required"/403: is the IP blocked?
-launchctl kickstart -k gui/$(id -u)/ai.opencode.venice-web   # macOS: restart the service
-systemctl --user restart ai.opencode.venice-web               # Linux
-```
+## Documentation
 
-## Claude Code skill: orchestrate OpenCode workers
-
-`skills/opencode-orchestrator/` is a [Claude Code](https://claude.com/claude-code) skill that turns Claude into the **orchestrator** of OpenCode workers. Claude plans and splits the work into small tasks, hands each one to an `opencode run` worker (for example a free `venice-web/*` model through this proxy), and then verifies every result itself (tests, type checks, diffs) before it reports. A worker's "DONE" is treated as a claim, not a fact.
-
-Install it once for your user, then start a new Claude Code session:
-
-```sh
-mkdir -p ~/.claude/skills
-ln -s "$PWD/skills/opencode-orchestrator" ~/.claude/skills/opencode-orchestrator   # updates with git pull
-# or copy it: cp -R skills/opencode-orchestrator ~/.claude/skills/
-```
-
-Use it from any git repository:
-
-```
-/opencode-orchestrator add input validation to the signup form and test it
-```
-
-Without a task it continues the backlog in `.orchestrator/STATUS.md` (or asks what to do). Claude asks for the worker model at the start of the session; set it yourself with `export ORCH_MODEL=venice-web/deepseek-v4-1-flash-uncensored`.
-
-What the scripts guard against (each of these cost hours in real sessions):
-
-| Script | What it does |
+| | |
 | --- | --- |
-| `preflight.sh` | checks that `opencode`, `perl`, `node` and `git` exist, that the installed `opencode run` accepts every flag the scripts use (an unknown flag makes it print its help and **exit 0 without running**), and that the model is listed |
-| `oc-run.sh` | one worker run: stdin closed (an open stdin pipe makes `opencode run` hang before the model is called), hard time limit, `--dir <repo>`, JSON event log; prints the session id, the number of real tool calls, tool errors and the final text |
-| `code.sh` | a coding task that must change a list of files; compares content hashes before and after and nudges the **same session** when a promised file did not change |
-| `ask.sh` | a research task that must end with a report file; nudges the same session until the file exists |
-| `gate.sh` | after every group: running workers, the repository's own checks (`.orchestrator/gate.local.sh`, else `npm test`), changed files, leftover `zz-*` temp files |
-
-Per repository, two optional files live in `.orchestrator/`: `gate.local.sh` (what proves the work there: tests, type checks, build) and `STATUS.md` (state and backlog between sessions, from `templates/STATUS.md`).
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `ORCH_MODEL` | - (required) | worker model, `provider/model` |
-| `ORCH_ROOT` | git top level | repository the workers run in |
-| `ORCH_LIMIT` | `1500` | seconds per worker run before it is killed |
-| `ORCH_RUNS` | `$TMPDIR/opencode-orchestrator/<repo>` | prompt files and JSON run logs |
-| `ORCH_AUTO` | `0` | `1` passes `--auto` (approve everything not explicitly denied); off by default, so workers stay inside the repository |
-
-The skill never commits or pushes, never reads credentials, and tells every worker the same. It needs `opencode`, `perl`, `node` and `git` on `PATH`.
-
----
-
-## Related work
-
-- [`despin/venice-ai-chat-proxy`](https://github.com/despin/venice-ai-chat-proxy) - password login, requires `wreq-js` for Chrome TLS fingerprints.
-- [`weizsw/magpie-venice-web`](https://github.com/weizsw/magpie-venice-web) - the same idea as a Magpie plugin. Note that OpenCode v2 no longer loads the v1 plugin hook shape, so it does not drop into OpenCode unchanged.
-- [`Parsa-Nasiri/venice-free-ai-chat`](https://github.com/Parsa-Nasiri/venice-free-ai-chat) - anonymous access with per-IP daily caps instead of an account session.
-- [`CanArslanDev/opencode-venice-web`](https://github.com/CanArslanDev/opencode-venice-web) - the project this one started from.
-
-This project differs by: no runtime dependencies, cookie-only auth, an explicit tool-emulation protocol with reliability safeguards, models routed and limited by measurement, and an installer for desktops and servers.
-
----
+| [docs/MODELS.md](docs/MODELS.md) | every model, measured context and output limits, the two Venice chat routes |
+| [docs/IMAGES.md](docs/IMAGES.md) | image generation and editing, per-model options |
+| [docs/REFERENCE.md](docs/REFERENCE.md) | how it works, commands, all settings, security, limitations |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | problems and fixes |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | the website's protocol and every measurement behind the choices here |
+| [docs/ORCHESTRATOR.md](docs/ORCHESTRATOR.md) | a Claude Code skill that runs OpenCode workers on these models |
 
 ## License
 

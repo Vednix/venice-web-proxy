@@ -10,6 +10,7 @@ A dependency-free Node proxy that turns a venice.ai **web** session into a local
 
 ```
 install.sh                    installer (macOS launchd + Linux systemd): Cloudflare check, host/port/key, manual sign-in, rerun menu, --uninstall/--purge
+install.ps1                   Windows installer (PowerShell 5.1+): installs Node via winget, same questions and menu, Startup-folder launcher
 src/preflight.mjs             Cloudflare check: can this machine reach the inference route? (no cookie sent)
 src/lib/env.mjs               settings file `<config dir>/env` (VENICE_WEB_* lines); load-env.mjs loads it, first import of every entry point
 src/proxy.mjs                 HTTP server entry point
@@ -48,6 +49,10 @@ test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / 
 test/tokens.test.mjs          prompt token estimate: images by pixels not bytes, documents, long text, tool calls
 test/smoke.mjs                end-to-end check against a running proxy
 scripts/stress/               multilingual OpenCode stress tasks with their own verification (not in npm test)
+docs/MODELS.md                models, measured limits, routes (user-facing)
+docs/IMAGES.md                image generation and editing (user-facing)
+docs/REFERENCE.md             how it works, commands, settings, security, limitations
+docs/ORCHESTRATOR.md          the opencode-orchestrator skill
 docs/PROTOCOL.md              upstream protocol + why tools are emulated + measurements
 docs/TROUBLESHOOTING.md       user-facing problem solving
 skills/opencode-orchestrator/ Claude Code skill: Claude orchestrates `opencode run` workers (generic, no machine-specific data)
@@ -79,6 +84,7 @@ VENICE_WEB_DUMP=/tmp/req.json node src/proxy.mjs
 
 * The settings file (`<config dir>/env`) is loaded by `import './lib/load-env.mjs'` as the **first** import of each entry point (proxy, login, sync, doctor, preflight), so config.mjs sees it. Library modules never import it, and a test that spawns an entry point sets `VENICE_WEB_ENV_FILE=''`, or the developer's own settings (an API key, a port) leak into the test.
 * `install.sh` is POSIX sh (test with `dash`) and is also run from a pipe (`curl | sh`): questions read `/dev/tty`, never stdin, and the cookie goes to `login.mjs --cookie -` on stdin, never on a command line. It copies itself into the install dir; run from there, "update" clones instead of copying the install dir onto itself.
+* `install.ps1` must run on Windows PowerShell 5.1 and through `irm | iex`: ASCII only (5.1 reads a BOM-less file as ANSI), no `exit` (it would close the user's window under `iex`; errors are thrown and caught once in the script's last lines), no `??`/ternary/`&&`, and native commands go through `Invoke-Node`, which pipes their output to `Out-Host` so a function returns only the exit code. The proxy runs from `start-proxy.ps1` (a restart loop, hidden window, `VENICE_WEB_LOG_FILE` for the log) started by a Startup-folder shortcut, not a scheduled task. README stays short and for non-technical users; details go to docs/.
 * OpenCode v2 plugins must `export default { id, setup|effect }` - the v1 "function returning hooks" shape (as used by `magpie-venice-web`) is **not** loaded. Hence this is a proxy, not a plugin.
 * The web endpoint ignores OpenAI `tools`; `clientTools` exists (`{name, description, inputSchema}`) but the model prefers Venice's own server tools. Tool calling is therefore emulated through a JSON envelope. Details and measured trade-offs: `docs/PROTOCOL.md` §4.
 * OpenCode's Code Mode system prompt says "the tools listed below cannot be called directly" - models read this as "tools are broken" and stop calling them. The proxy therefore filters `execute`/`search` out of the advertised tools and states plainly that the tools *are* called directly.

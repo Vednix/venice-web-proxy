@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Windows installer.** `irm …/install.ps1 | iex` installs Node.js LTS with
+  winget when it is missing (or older than 22), checks Cloudflare, asks the
+  same questions as install.sh, takes the pasted cookie hidden, writes the
+  settings file, starts the proxy hidden from a Startup-folder shortcut (a
+  restart loop in `start-proxy.ps1`), offers a firewall rule when other
+  devices will use it, and adds "Venice Web Proxy" to the Start menu for the
+  menu: update, sign in again, settings, details and checks, log, restart,
+  uninstall. No administrator rights except Windows' own prompts.
+  `VENICE_WEB_LOG_FILE` makes the proxy append its log to a file, for
+  launchers that cannot redirect output.
+
+- **README for non-technical users.** Install per system, how to copy the
+  login cookie, where to put the address and key in each app, which model to
+  pick, updating, the Cloudflare check and short troubleshooting. The
+  details moved to docs/MODELS.md, docs/IMAGES.md, docs/REFERENCE.md and
+  docs/ORCHESTRATOR.md. test/installers.test.mjs checks both installers
+  statically (sh syntax; PowerShell 5.1 rules for install.ps1).
+
 - **Continued as `venice-web-proxy`.** The project moves to
   github.com/Vednix/venice-web-proxy, with no link to the original
   (CanArslanDev/opencode-venice-web). The installer clones

@@ -1,0 +1,65 @@
+# Image generation and editing
+
+The proxy also answers OpenAI's image routes with the free web image models:
+
+```sh
+# generate (default model z-image-turbo; size and n are optional)
+curl -s 127.0.0.1:3456/v1/images/generations -H 'content-type: application/json' \
+  -d '{"prompt":"a red bicycle against a blue wall","size":"1024x1024"}' \
+  | python3 -c 'import sys,json,base64; open("out.png","wb").write(base64.b64decode(json.load(sys.stdin)["data"][0]["b64_json"]))'
+
+# edit (multipart, like the OpenAI SDK sends it)
+curl -s 127.0.0.1:3456/v1/images/edits -F image=@photo.png -F 'prompt=make the sky stormy'
+```
+
+| | models |
+| --- | --- |
+| generate | `z-image-turbo` (default), `chroma`, `wai-illu` (anime), `krea-2-turbo`, `stable-diffusion-3.5-rev2`, `lustify-sdxl`, `lustify-v8` |
+| edit | `firered-image-edit` (default), `qwen-edit-uncensored` |
+
+Generation goes through the web app's Studio route, which takes the model and its settings directly. Extra fields on `/v1/images/generations`, all optional:
+
+| field | what it does |
+| --- | --- |
+| `seed` | fixed seed (0 to 999999999); with `n` > 1 the pictures get `seed`, `seed+1`, … The seed used comes back on each `data[]` item |
+| `negative_prompt` | what to keep out of the picture (`wai-illu`, `stable-diffusion-3.5-rev2`, `lustify-*`) |
+| `aspect_ratio` | `1:1`, `5:4`, `4:3`, `3:2`, `16:9`, `21:9`, `4:5`, `3:4`, `2:3`, `9:16`, `9:21`; instead of `size` |
+| `resolution` | `1K` or `2K`, for `krea-2-turbo` (fixed sizes) |
+| `steps` | sampling steps, up to the model's maximum (30 for `wai-illu`/SD35, 50 for `lustify-*`); `z-image-turbo`, `chroma` and `krea-2-turbo` run a fixed number and refuse it |
+| `cfg_scale` | prompt adherence, for the models that have it (`wai-illu`, SD35, Lustify) |
+| `style_preset` | a style name from the web app's style list, e.g. `Cinematic` |
+| `hide_watermark` | `true` by default |
+| `safe_mode` | Venice's mature filter, `true` by default (adult content is blurred); `false` turns it off |
+| `output_format` | `png` (default) or `webp` |
+| `embed_exif` | `false` by default |
+
+A setting the model does not take is answered with a 400 instead of being dropped (Venice itself ignores it silently).
+
+**Discovering the models.** `GET /v1/images/models` lists this instance's image models, generation and edit apart, each with its id, name, whether it is the default, `nsfw`, and the controls it really takes on the active route, with defaults, limits and options. It is built from the same tables and constants the validation uses, so whatever it lists is accepted. With `VENICE_WEB_IMAGE_ROUTE=agent` it lists only the agent's models and the agent's controls (`prompt`, `n`, `size`, `response_format`). `/v1/models` stays the chat model list.
+
+```sh
+curl -s 127.0.0.1:3456/v1/images/models | python3 -m json.tool | head -40
+```
+
+What each model takes, measured one setting at a time against the same seed (2026-11-25):
+
+| model | NSFW | seed | steps | negative_prompt | cfg_scale | style_preset | watermark | webp | prompt limit | notes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `z-image-turbo` | no | yes | no | no | no | yes | yes | yes | 7500 | |
+| `chroma` | yes | yes | no | no | no | yes | yes | yes | 7500 | output 1.5x the size asked for |
+| `wai-illu` | yes (anime) | yes | yes | yes | yes | yes | yes | yes | 1500 | |
+| `krea-2-turbo` | yes | yes | no | no | no | yes | yes | yes | 5000 | size from `aspect_ratio` + `resolution` |
+| `stable-diffusion-3.5-rev2` | no | yes | yes | yes | yes | yes | yes | yes | 1500 | |
+| `lustify-sdxl` | yes | yes | yes | yes | yes | yes | yes | yes | 1500 | |
+| `lustify-v8` | yes | yes | yes | yes | yes | yes | yes | yes | 1500 | output 1.5x the size asked for |
+
+**NSFW** is what Venice's catalogue says (`apiUncensored`, and for generation `trainedOnAdultContent`, read 2026-11-26). For edits, `qwen-edit-uncensored` is uncensored and `firered-image-edit` is not. On the Studio route adult pictures come back blurred unless the request sends `safe_mode: false`; the other models are not trained for adult content and are the better pick for everything else.
+
+The same seed gives the same picture (byte for byte on most models; `wai-illu` and `lustify-sdxl` vary slightly from run to run). `VENICE_WEB_IMAGE_ROUTE=agent` switches back to Venice's agent route (only `z-image-turbo`, `chroma`, `wai-illu`, and none of the settings above).
+
+- The prompt is used as written.
+- Sizes from 256 to 2048 per side are accepted, rounded to the model's step (8 or 16 pixels) and scaled down to Venice's limit of 1344 per side and 1.5 MP (`krea-2-turbo` at `2K` still returns up to 2688 pixels: there the size comes from `aspect_ratio` + `resolution`). The size reported back is the picture's own.
+- `n` up to 4 runs that many generations in parallel.
+- Edits take PNG, JPEG, WebP or GIF as a file or a base64 data URL; image URLs are not downloaded. `mask` is not supported: describe the change in the prompt. Edits still go through the agent route, so the settings above do not apply to them.
+- `response_format: "url"` returns a `data:` URL, because the proxy stores nothing.
+- OpenAI model names (`dall-e-3`, `gpt-image-1`) get the default model.

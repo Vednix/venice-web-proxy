@@ -1,0 +1,117 @@
+# Reference
+
+How the proxy works, its commands and every setting. For installing and connecting apps, see the [README](../README.md).
+
+## How it works
+
+| Step | Endpoint | Notes |
+| --- | --- | --- |
+| Session cookie | `venice.ai` cookie jar | long-lived Clerk `__client`, read straight out of the browser |
+| Session JWT | `POST clerk.venice.ai/v1/client/sessions/<id>/tokens` | ~60 s lifetime, refreshed by the proxy, single-flight |
+| Client attestation | `POST outerface.venice.ai/api/app/user/client_attestation/mint` | short-lived token, cached 5 minutes |
+| Inference | `POST outerface.venice.ai/api/inference/chat/agents/ad-hoc` (agent route) or `/api/inference/chat` (classic route) | per model, see [Models](MODELS.md) |
+| Tool calls | emulated | the web endpoint does not accept OpenAI `tools` |
+
+The proxy exposes:
+
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | liveness + signed-in account (without the API key: only whether it is up) |
+| `GET /v1/models` | the free web catalogue |
+| `POST /v1/chat/completions` | streaming and non-streaming chat, with tool emulation |
+| `POST /v1/images/generations`, `/v1/images/edits`, `GET /v1/images/models` | [image generation and editing](IMAGES.md) |
+| `POST /reload` | drop cached token/attestation (after re-login) |
+
+Full details, including the exact request/response shapes and the tool-emulation protocol, are in [docs/PROTOCOL.md](PROTOCOL.md).
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `./install.sh` | macOS/Linux: install, or the menu when it is installed (`--help` for the options) |
+| `install.ps1` | Windows: install, or the menu when it is installed (Start menu: Venice Web Proxy) |
+| `node src/proxy.mjs` | run the proxy in the foreground |
+| `node src/preflight.mjs` | does Cloudflare let this machine reach Venice? (exit 0 ok, 1 blocked, 2 unknown) |
+| `node src/login.mjs` | (re)read the browser cookie and store the session (macOS, Linux) |
+| `node src/login.mjs --browser brave` | pick a browser explicitly |
+| `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
+| `node src/sync.mjs` | add/update the OpenCode provider |
+| `node src/sync.mjs --default` | also set `model` and `small_model` |
+| `node src/sync.mjs --remove` | remove the provider again |
+| `node src/sync.mjs --base-url <url>` | point OpenCode at a proxy on another machine (kept by later syncs) |
+| `node src/sync.mjs --api-key <key>` | the proxy's API key for OpenCode (kept by later syncs) |
+| `node src/doctor.mjs` | diagnose node/session/proxy/config |
+| `npm test` | unit tests for the parser and translator |
+| `node test/smoke.mjs` | end-to-end smoke test against a running proxy |
+
+## Configuration
+
+All settings are optional. They come from the environment or from the **settings file** `~/.config/opencode/venice-web/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (`./install.sh` → menu, or `systemctl --user restart ai.opencode.venice-web`).
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VENICE_WEB_CONFIG_DIR` | `~/.config/opencode/venice-web` | session file, settings file and log |
+| `VENICE_WEB_ENV_FILE` | `<config dir>/env` | the settings file; empty reads none |
+| `VENICE_WEB_LOG_FILE` | none | also append every log line to this file (the Windows launcher sets it to `<config dir>/proxy.log`) |
+| `VENICE_WEB_SESSION` | `<config dir>/session.json` | session file path |
+| `VENICE_WEB_PORT` | `3456` | proxy port |
+| `VENICE_WEB_HOST` | `127.0.0.1` | proxy bind address |
+| `VENICE_WEB_API_KEY` | none | key every client must send (`Authorization: Bearer <key>` or `x-api-key`); set it whenever `VENICE_WEB_HOST` is not loopback |
+| `VENICE_WEB_API_KEY_FILE` | none | file whose first line is the key (keep it mode `600`); used when `VENICE_WEB_API_KEY` is empty |
+| `VENICE_WEB_USER_AGENT` | a current desktop Chrome | user agent for a cookie signed in without `--ua`, and for the preflight before signing in |
+| `VENICE_WEB_DEBUG` | off | write every raw model reply to `<config dir>/debug.log` |
+| `VENICE_WEB_DUMP` | off | dump the last translated upstream request |
+| `VENICE_WEB_TRANSPORT` | `auto` | client for the inference host: `auto` (curl when installed), `curl`, `fetch` |
+| `VENICE_WEB_CURL` | `curl` | curl binary to use |
+| `VENICE_WEB_CURL_TLS_ARGS` | auto | extra TLS flags for curl, space separated; auto is `--tlsv1.3` for an OpenSSL build (Linux) and nothing otherwise, empty sends none |
+| `VENICE_WEB_TIMEOUT` | `900000` | per-request upstream timeout (ms) |
+| `VENICE_WEB_JUDGE` | on | `0` turns off the judge that checks whether a turn may end |
+| `VENICE_WEB_JUDGE_MODEL` | `deepseek-v4-1-flash-uncensored` | model for the judge (empty: the request's own model) |
+| `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
+| `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
+| `VENICE_WEB_JUDGE_TIMEOUT` | `45000` | judge timeout (ms); a late judge keeps the reply |
+| `VENICE_WEB_MIDDLEFACE` | `0.1.1128` | `x-venice-middleface-version` header |
+| `VENICE_WEB_CLERK_VERSION` | pinned | Clerk frontend API version query |
+| `OPENCODE_CONFIG` | `~/.config/opencode/opencode.json` | config file `sync.mjs` patches |
+
+## Security and privacy
+
+- The session file (`~/.config/opencode/venice-web/session.json`, mode `600`) holds your Clerk cookie - treat it like a login token, keep it out of git.
+- Only `clerk.venice.ai` and `outerface.venice.ai` are contacted (inference through the system `curl`; its headers go through a private `0600` file that is deleted as soon as curl has read it, so the token never appears in the process list). The Cloudflare preflight sends one empty request to `outerface.venice.ai`, with no cookie.
+- The proxy listens on loopback by default. Anything that can reach it can use your Venice account: on another address, use an API key (the installer creates one; the proxy and the doctor warn without it) and open the port only to the computers that use it. Without the key `/health` only says whether the proxy is up, not which account it uses.
+- Plain HTTP: on a network you do not trust, the key and the chats can be read on the way. Add HTTPS (a reverse proxy) or a VPN if that matters to you.
+- The settings file holds the API key and is mode `600`, like the session file.
+- No password is stored (unlike password-based proxies). Logging out of venice.ai in the browser invalidates the cookie; `/out` from the browser plus a fresh login fixes it.
+- Requests leave your machine exactly as the web app would send them: same user agent, same headers, no extra telemetry.
+
+## Limitations
+
+- **Not the official API.** The web endpoints are undocumented and may change. `middleface` version headers are pinned to what the current web client sends.
+- **Reasoning and tool calls.** `reasoning_effort` maps onto Venice's switch: nothing, `none`, `minimal` and `low` turn reasoning off, `medium` is `adaptive`, `high` and anything above it is `enabled`; `VENICE_WEB_REASONING` overrides it for every request. With reasoning on, the agent-route models sometimes call a tool with their own native syntax instead of the JSON envelope; Venice answers that with "Tool not found" inside the response. Measured with Codex-style requests: 11-27% of first attempts with reasoning, 1 step in 389 requests without. The proxy stops such a response at the first native call and asks again without reasoning (89 of 90 expected tool calls came through), but each one costs a few seconds, so for tool-heavy work set the effort to `low` or `VENICE_WEB_REASONING=disabled`. Details: [docs/PROTOCOL.md §4.7](PROTOCOL.md).
+- **Tool calls are emulated.** The web endpoint ignores OpenAI `tools`, so the model answers with a JSON envelope that the proxy turns into `tool_calls`. This is reliable in practice (see [docs/PROTOCOL.md](PROTOCOL.md) for the measured technique) but it is a prompt contract, not a native feature: `tool_choice: required` is advisory, and with tools in the request the answer arrives buffered rather than token-by-token (reasoning still streams live).
+- **Sampling controls only on the classic route.** `temperature`, `top_p` and `max_tokens` are applied for classic-route models and ignored on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash`).
+- **Small context on most models.** The classic route reads about 40k tokens on most models and cuts longer prompts from the start silently; the agent route summarises prompts past ~300k (DeepSeek Uncensored) or ~600k tokens (the other two). See [Models](MODELS.md).
+- **Unlimited, not infinite.** Venice's fair-use and Cloudflare bot checks apply. A Cloudflare challenge surfaces as HTTP 401 with a "refresh the cookies" message.
+- **Images: what is sent.** The images of your latest message go to the model as images, on every step of the work they start. Images from earlier messages stay in the history as `[image]` and are not sent again. Only pictures inside the request (data URLs, which is what OpenCode sends) are used, up to 10 per message; the proxy never downloads an image from a URL.
+- **Documents: what is sent.** OpenAI `file` parts (`{"type":"file","file":{"filename","file_data"}}`, what OpenCode sends for a PDF) of your latest message go to Venice with their bytes, up to 10 per message and 100 MB each, and Venice extracts the text. Accepted: pdf, txt, md, csv, json, xml, rtf, doc, docx, xls, xlsx, ppt, pptx, odt, ods, odp, epub and any `text/*`. Anything else (a zip, a `file_id` reference, a URL) is answered with a 400 that says why, instead of being dropped silently. Files from earlier messages stay in the history as `[file: name]`.
+- **Web session, not API route.** Anything that needs the official API surface (embeddings, video, `/responses`) still has to use `api.venice.ai` with an API key. Both can coexist in OpenCode - the installer only *adds* a provider.
+
+### NUL bytes and `400 Invalid request parameters`
+
+Reading a binary file with `grep -a`, `cat` or `tail` puts NUL bytes into a tool result, from there into the stored conversation, and from there into every later request. The web inference endpoint tolerates NUL bytes in most places but rejects them inside `systemPrompt` with `String must not contain null bytes`, which breaks that session for good.
+
+The proxy handles this on its own, so `venice-web` needs no plugin:
+
+* a request body with a raw control byte is repaired before parsing,
+* every string in the outgoing payload is scrubbed (NUL becomes a space) and logged.
+
+Installing `--with-nul-plugin` adds a small OpenCode plugin (`packaging/opencode-nul-sanitizer.ts`, copied to `~/.config/opencode/plugins/`) that does the same for **every other provider** you use from OpenCode. It is redundant for `venice-web` but the official Venice API has the same limit, so it is worth having if you switch providers per session. Use `/fix-nuls` style history cleanups as usual.
+
+## Related work
+
+- [`despin/venice-ai-chat-proxy`](https://github.com/despin/venice-ai-chat-proxy) - password login, requires `wreq-js` for Chrome TLS fingerprints.
+- [`weizsw/magpie-venice-web`](https://github.com/weizsw/magpie-venice-web) - the same idea as a Magpie plugin. Note that OpenCode v2 no longer loads the v1 plugin hook shape, so it does not drop into OpenCode unchanged.
+- [`Parsa-Nasiri/venice-free-ai-chat`](https://github.com/Parsa-Nasiri/venice-free-ai-chat) - anonymous access with per-IP daily caps instead of an account session.
+- [`CanArslanDev/opencode-venice-web`](https://github.com/CanArslanDev/opencode-venice-web) - the project this one started from.
+
+This project differs by: no runtime dependencies, cookie-only auth, an explicit tool-emulation protocol with reliability safeguards, models routed and limited by measurement, and an installer for desktops and servers.

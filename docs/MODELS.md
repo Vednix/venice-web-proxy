@@ -1,0 +1,50 @@
+# Models
+
+What each free web model really does through this proxy, measured 2026-11-25/26. The README has the short version.
+
+Only models the web catalogue marks as free (`usesCredits: false`) are exposed - picking a credit-billed model through this proxy would silently spend your API balance, so they are left out on purpose. Two exceptions, `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash`: the catalogue flags them as billed, but the web model picker shows them to Pro accounts with no pay-per-use price (checked 2026-11-25). Keep an eye on your credit balance the first time you use them.
+
+| Family | Model ids |
+| --- | --- |
+| DeepSeek | `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash` (1017), `deepseek-v4-1-flash-classic`, `deepseek-ai-DeepSeek-V3.2` |
+| Qwen | `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-coder-480b-a35b-instruct-turbo`, `qwen3-vl-235b-a22b` |
+| GLM | `z-ai-glm-5-3-flash`, `z-ai-glm-5-3-flash-classic`, `zai-org-glm-5.2`, `zai-org-glm-4.7-app`, `olafangensan-glm-4.7-flash-heretic` |
+| NVIDIA | `nvidia-nemotron-3-ultra-550b-a55b`, `nvidia-nemotron-3-nano-30b-a3b` |
+| Gemma | `google-gemma-4-31b-it`, `google-gemma-4-26b-a4b-it`, `gemma4-uncensored` |
+| Venice | `venice-uncensored-1-2`, `venice-uncensored-role-play` |
+| Aion | `aion-labs-aion-3-0`, `aion-labs-aion-3-0-mini` |
+| TEE / E2EE hosted | `e2ee-gpt-oss-120b-p`, `e2ee-qwen3-6-35b-a3b`, `e2ee-gemma-4-26b-a4b-uncensored-p`, `e2ee-qwen-2-5-7b-p`, `e2ee-qwen3-vl-30b-a3b-p` |
+
+## Which model to pick
+
+Picked by what was measured through this proxy (2026-11-25/26): the context each model really reads, whether it reads images itself, and how it did with tool calls. This is not a quality benchmark; try two or three on your own work.
+
+| Use | Model | Context it really reads | Output | Reasoning | Images | Route |
+| --- | --- | --- | --- | --- | --- | --- |
+| Long coding sessions (best overall) | `deepseek-v4-1-flash` (DeepSeek V4.1 Flash 1017) | ~580k | 131k | yes | yes | agent |
+| Long sessions, the largest context | `z-ai-glm-5-3-flash` (GLM 5.3 Flash) | ~640k | 131k | yes | yes | agent |
+| Default, fewest refusals | `deepseek-v4-1-flash-uncensored` | ~300k | 131k | yes | yes | agent |
+| Large context with `temperature` / `max_tokens` | `zai-org-glm-5.2` (GLM 5.2) | ~470k | 131k | yes | no | classic |
+| DeepSeek 1017 / GLM 5.3 Flash with `temperature` / `max_tokens`, faster first token | `deepseek-v4-1-flash-classic`, `z-ai-glm-5-3-flash-classic` | ~540k / ~570k | 131k | yes | yes | classic |
+| Medium sessions with images | `qwen-3-8-27b` (Qwen 3.8 27B) | ~150k | 65k | yes | yes | classic |
+| Short coding tasks | `qwen3-coder-480b-a35b-instruct-turbo` (Qwen 3 Coder 480B) | ~40k | 65k | no | no | classic |
+| Reading screenshots and pictures | `qwen3-vl-235b-a22b` (Qwen3 VL 235B) | ~40k | 16k | no | yes | classic |
+| Titles and summaries (`small_model`) | `qwen3-5-35b-a3b` (Qwen 3.5 35B) | ~40k | 16k | yes | yes | classic |
+
+All 28 model ids take tool calls and documents (PDF, .md, office files). The three agent-route models passed 27/27 tool-call checks; the classic-route models passed the basic checks, but the stress suite has not been run on them yet. Less suited for OpenCode: the Aion models (they sometimes answer with nothing, the proxy retries), the small-context TEE models (`e2ee-qwen3-6-35b-a3b` and `e2ee-qwen-2-5-7b-p` ~20k, `e2ee-qwen3-vl-30b-a3b-p` ~12k) and `venice-uncensored-role-play` (4k output). Every other model reads about 40k tokens; the table in [docs/PROTOCOL.md §2d](PROTOCOL.md) lists them all.
+
+**Both routes for DeepSeek 1017 and GLM 5.3 Flash.** `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash` use the agent route; `deepseek-v4-1-flash-classic` and `z-ai-glm-5-3-flash-classic` are the same models on the classic route. The classic ones read a little less (~540k / ~570k instead of ~580k / ~640k) and stop a response after 15 minutes, but honour `temperature`, `top_p` and `max_tokens`, skip Venice's ~3k-token hidden agent prompt and answer the first token faster (0.6-0.8 s instead of 0.9-1.3 s). DeepSeek 1017 refused a little more on the classic route in testing. DeepSeek Uncensored has no classic variant: the classic route reads only ~36k tokens of it.
+
+**Which route a model uses.** Venice has two chat routes. The agent route (the web app's agentic chat) really runs only `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash`; asked for any other model it quietly answers with DeepSeek V4.1 Flash Uncensored. Every other model therefore goes through the classic route (the web app's ordinary chat), which serves the model you picked. The proxy logs a warning whenever Venice says it answered with a different model. `VENICE_WEB_CHAT_ROUTE=agent` or `classic` forces one route for all models. Measurements: [docs/PROTOCOL.md §2d](PROTOCOL.md).
+
+What that means for each model:
+
+- **Context.** The classic route reads far less than the catalogue says: about 40k tokens for most models (about 150k for `qwen-3-8-27b`, 20k or 12k for some TEE models), and it drops the start of a longer prompt without saying so. The agent route does not truncate but **compacts**: past about 77% of the catalogue context (Venice counts characters / 3.2) it replaces the prompt with a ~5k-character summary, again without an error. Measured limits of the three agent models: `deepseek-v4-1-flash-uncensored` ~300k (catalogue 524k), `deepseek-v4-1-flash` ~580k (1M), `z-ai-glm-5-3-flash` ~640k (1M). The sync gives OpenCode these real limits, so OpenCode compacts the conversation in time, and the proxy logs a warning if Venice compacts anyway. `zai-org-glm-5.2` reads its full context; for long coding sessions use it or one of the three agent models.
+- **Output.** The three agent models write up to 131072 tokens (DeepSeek Uncensored even past that on the agent route); the catalogue limit is what OpenCode gets, capped at a fifth of the context window.
+- **Images.** Only models that read a picture themselves are marked with `image` input: the three DeepSeek/GLM agent models, `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-vl-235b-a22b`, `venice-uncensored-1-2`, the three Gemma models and `e2ee-qwen3-vl-30b-a3b-p`. Venice answers an image sent to any other model with Qwen 3.5 35B instead.
+- **Documents.** Every model takes PDFs and the other document types. On the classic route the proxy sends the document's text (Venice extracts it from the PDF first).
+- **Sampling.** `temperature`, `top_p` and `max_tokens` work on classic-route models; the agent route ignores them.
+
+`e2ee-qwen3-8-27b` is gone: it failed on every request on the classic route. The old id now points at `qwen-3-8-27b`. Rerun `venice-web-sync` after updating so OpenCode gets the new limits and input types (see the README, "Updating").
+
+The catalogue lives in [`src/lib/models.mjs`](../src/lib/models.mjs); edit it and rerun `venice-web-sync` if Venice adds models. If the web catalogue ships a model you want, run `GET /v1/models` (or `venice-web-doctor`) after adding it to verify it is reachable.
