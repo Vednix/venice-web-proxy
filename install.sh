@@ -136,10 +136,10 @@ warn() { printf '  %s[!]  %s%s\n' "$C_YELLOW" "$*" "$C_OFF" >&2; }
 die() { printf '\n  %serror: %s%s\n' "$C_RED" "$*" "$C_OFF" >&2; exit 1; }
 step() { printf '\n  %s[%s]%s %s%s%s\n' "$C_CYAN" "$1" "$C_OFF" "$C_BOLD" "$2" "$C_OFF"; }
 banner() {
-  printf '\n  %s==========================================================%s\n' "$C_CYAN" "$C_OFF"
+  printf '\n  %s==================================================================%s\n' "$C_CYAN" "$C_OFF"
   printf '     %sVenice Web Proxy%s\n' "$C_BOLD" "$C_OFF"
   printf '     %syour venice.ai models in Open WebUI, Jan, OpenCode, Codex%s\n' "$C_DIM" "$C_OFF"
-  printf '  %s==========================================================%s\n' "$C_CYAN" "$C_OFF"
+  printf '  %s==================================================================%s\n' "$C_CYAN" "$C_OFF"
 }
 
 while [ $# -gt 0 ]; do
@@ -1270,10 +1270,10 @@ fi
 # the last thing on screen, framed like the banner so it is read
 if account=$(signed_in_as); then colour=$C_GREEN; else colour=$C_YELLOW; fi
 say ""
-printf '  %s==========================================================%s\n' "$colour" "$C_OFF"
+printf '  %s==================================================================%s\n' "$colour" "$C_OFF"
 if [ -n "${account:-}" ]; then printf '     %s[ok] All done. Venice Web Proxy is installed.%s\n' "$C_GREEN" "$C_OFF"
 else printf '     %s[!]  Installed, but not signed in to venice.ai yet.%s\n' "$C_YELLOW" "$C_OFF"; fi
 say ""
 say "     To sign in again, change settings, update or uninstall, type:"
 printf '     %s%s%s\n' "$C_CYAN$C_BOLD" "$(menu_command)" "$C_OFF"
-printf '  %s==========================================================%s\n' "$colour" "$C_OFF"
+printf '  %s==================================================================%s\n' "$colour" "$C_OFF"

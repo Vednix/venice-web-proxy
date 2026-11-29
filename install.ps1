@@ -84,10 +84,10 @@ function Fail([string]$Text) { throw $Text }
 
 function Banner {
   Write-Host ''
-  Write-Host '  ==========================================================' -ForegroundColor DarkCyan
+  Write-Host '  ==================================================================' -ForegroundColor DarkCyan
   Write-Host '     Venice Web Proxy' -ForegroundColor Cyan
   Write-Host '     your venice.ai models in Open WebUI, Jan, OpenCode, Codex' -ForegroundColor DarkCyan
-  Write-Host '  ==========================================================' -ForegroundColor DarkCyan
+  Write-Host '  ==================================================================' -ForegroundColor DarkCyan
 }
 
 function Step([string]$Number, [string]$Title) {
@@ -799,13 +799,13 @@ function Complete-Install {
   $color = if ($signedIn) { 'Green' } else { 'Yellow' }
   $frame = if ($signedIn) { 'DarkGreen' } else { 'DarkYellow' }
   Write-Host ''
-  Write-Host '  ==========================================================' -ForegroundColor $frame
+  Write-Host '  ==================================================================' -ForegroundColor $frame
   if ($signedIn) { Write-Host '     [ok] All done. Venice Web Proxy is installed.' -ForegroundColor $color }
   else { Write-Host '     [!]  Installed, but not signed in to venice.ai yet.' -ForegroundColor $color }
   Write-Host ''
   Write-Host '     To sign in again, change settings, update or uninstall:' -ForegroundColor White
   Write-Host '     Start menu > ' -ForegroundColor White -NoNewline; Write-Host '"Venice Web Proxy"' -ForegroundColor Cyan
-  Write-Host '  ==========================================================' -ForegroundColor $frame
+  Write-Host '  ==================================================================' -ForegroundColor $frame
 }
 
 # OpenCode here, proxy elsewhere: only the OpenCode settings are written,
