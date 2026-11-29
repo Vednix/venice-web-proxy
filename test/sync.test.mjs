@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -86,9 +87,11 @@ test('sync: keeps a base URL pointing at another machine, --base-url replaces it
 })
 
 test('sync: --api-key writes the proxy key and later syncs keep it; none gives the placeholder', () => {
-  const keyed = runSync(null, '--api-key', 'k-123').written
-  assert.equal(keyed.provider['venice-web'].options.apiKey, 'k-123')
-  assert.equal(runSync(keyed).written.provider['venice-web'].options.apiKey, 'k-123')
-  assert.equal(runSync(keyed, '--api-key', 'k-456').written.provider['venice-web'].options.apiKey, 'k-456')
+  // made per run: a fixed `--api-key <literal>` reads as a leaked secret to scanners
+  const [first, second] = [`test-${randomUUID()}`, `test-${randomUUID()}`]
+  const keyed = runSync(null, '--api-key', first).written
+  assert.equal(keyed.provider['venice-web'].options.apiKey, first)
+  assert.equal(runSync(keyed).written.provider['venice-web'].options.apiKey, first)
+  assert.equal(runSync(keyed, '--api-key', second).written.provider['venice-web'].options.apiKey, second)
   assert.equal(runSync(null).written.provider['venice-web'].options.apiKey, 'venice-web')
 })

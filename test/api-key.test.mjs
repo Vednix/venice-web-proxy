@@ -7,11 +7,13 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { createServer as createHttpServer } from 'node:http'
 import { isLoopback, readApiKey } from '../src/lib/config.mjs'
 import { createServer, keyMatches, requestKey } from '../src/lib/server.mjs'
 
-const KEY = 'test-key-0123456789'
+// made per run: a fixed literal here reads as a leaked secret to scanners
+const KEY = `test-${randomUUID()}`
 
 async function withServer(options, fn) {
   const http = createHttpServer(createServer(options))
