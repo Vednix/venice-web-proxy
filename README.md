@@ -104,6 +104,7 @@ Every app needs two values, which the installer shows at the end (and the menu s
 | **OpenCode** (same computer) | The installer adds the `venice-web` provider; restart OpenCode and pick `venice-web/deepseek-v4-1-flash-uncensored`. |
 | **OpenCode** (another computer) | Run the command for that computer from [OpenCode on another computer](#opencode-on-another-computer). |
 | **Codex** | See [Codex](#codex) below. |
+| **Pictures in OpenCode / Codex** | OpenCode gets the image tools (`generate_image`, `edit_image`) with the provider; for Codex see [docs/IMAGES.md](docs/IMAGES.md#image-generation-and-editing). |
 | **Anything else** | Any OpenAI client or library: `base_url` = the base URL, `api_key` = the key. |
 
 ### OpenCode on another computer
@@ -179,7 +180,8 @@ The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linu
 
 **What it changes elsewhere**
 
-- **OpenCode**, only if it is installed: in `~/.config/opencode/opencode.json` it adds or updates the `venice-web` provider and nothing else, except setting OpenCode's default model when you agree to it. Uninstalling takes that entry out again.
+- **OpenCode**, only if it is installed: in `~/.config/opencode/opencode.json` it adds or updates the `venice-web` provider and the `venice-images` MCP server (the image tools, which run this program's `src/mcp-images.mjs`), and nothing else, except setting OpenCode's default model when you agree to it. Uninstalling takes those entries out again.
+- **OpenCode on another computer** (`--connect` / `-ConnectTo`): besides the two OpenCode entries, a copy of the image tools in `~/.local/share/venice-web-proxy-images` (Windows: `%LOCALAPPDATA%\venice-web-proxy-images`), which OpenCode starts when it needs a picture. Remove it by hand together with the two entries if you stop using the proxy.
 - **Node.js**, only if it is missing or too old: Windows installs Node.js LTS with `winget` (Windows may ask for approval). On macOS and Linux the installer stops and tells you how to get it. Uninstalling leaves Node.js in place, since other programs may use it.
 - **Windows firewall**, only if other devices should reach the proxy: a rule named "Venice Web Proxy (TCP *port*)" (Windows asks for administrator approval). Uninstalling removes it.
 - **Linux, on a server:** if you agree, `loginctl enable-linger` keeps your user's services running after you log out.

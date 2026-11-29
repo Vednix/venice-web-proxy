@@ -17,6 +17,7 @@ src/proxy.mjs                 HTTP server entry point
 src/login.mjs                 browser-cookie login CLI
 src/sync.mjs                  writes the OpenCode provider into opencode.json (only the listed models)
 src/choose-models.mjs         which models the apps see: writes VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS into the settings file
+src/mcp-images.mjs            image tools as an MCP server (stdio) for OpenCode/Codex; registered by sync.mjs
 src/doctor.mjs                diagnostics
 src/set-system-prompt.mjs     sets VENICE_WEB_SYSTEM_PROMPT(_<MODEL>) in the settings file (menu: Set a system prompt)
 src/lib/config.mjs            paths, endpoints, tunables (all env-overridable)
@@ -27,6 +28,7 @@ src/lib/classic.mjs           classic chat route: request conversion, line-strea
 src/lib/curl.mjs              curl transport for the inference host (Cloudflare blocks Node's fetch there)
 src/lib/imagegen.mjs          image generation/editing: agent instructions, image event reader (pure)
 src/lib/blank-image.mjs        all-black PNG detection for refused image generations (pure)
+src/lib/mcp.mjs               MCP JSON-RPC handling and the image tool list (pure)
 src/lib/studio.mjs            image generation on the Studio route: options, request body, response headers (pure)
 src/lib/image-catalog.mjs     GET /v1/images/models: models + controls per route, from the validation constants (pure)
 src/lib/emulate.mjs           tool-call emulation: prompt, envelope parser, SSE reader, translation, retry heuristics
@@ -43,6 +45,7 @@ test/browser-signin.test.mjs  browser-window sign-in: detection, signed-in check
 test/curl.test.mjs            curl transport: helpers, TLS flags, and real curl against a local HTTPS server
 test/imagegen.test.mjs        image generation/editing: validation, instructions, event reader
 test/blank-image.test.mjs      black picture detection on generated PNGs
+test/mcp.test.mjs              MCP handling and the image MCP server against a fake proxy
 test/studio.test.mjs          Studio image route: option parsing, request body, headers
 test/image-catalog.test.mjs   /v1/images/models: catalogue vs validation, Studio and agent modes, /v1/models contract
 test/images.test.mjs          image input: data URLs, which images are sent, placement, multipart encoding

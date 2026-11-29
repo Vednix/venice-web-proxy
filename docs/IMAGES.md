@@ -12,6 +12,12 @@ curl -s 127.0.0.1:3456/v1/images/generations -H 'content-type: application/json'
 curl -s 127.0.0.1:3456/v1/images/edits -F image=@photo.png -F 'prompt=make the sky stormy'
 ```
 
+**In OpenCode and Codex** the pictures come through MCP tools: `generate_image`, `edit_image` and `list_image_models` (`src/mcp-images.mjs`, no dependencies). The agent asks for a picture and gets back the path of the saved file (in `generated-images/` of the folder the app runs in, or `output_dir`). A refused or black picture comes back as an error the agent can read ("Venice refused or failed this picture").
+
+- OpenCode: the OpenCode sync (installer, *Show how to connect your apps*, `--connect`, or `node src/sync.mjs`) adds the local MCP server `venice-images`, pointed at the same proxy and key as the `venice-web` provider. Restart OpenCode; `opencode mcp list` shows it. `node src/sync.mjs --no-images` (or `VENICE_WEB_MCP=off`) leaves it out; `"enabled": false` in its `opencode.json` entry turns it off and later syncs keep that.
+- Codex: `node src/mcp-images.mjs --codex-config` prints the `[mcp_servers.venice-images]` section for `~/.codex/config.toml` with this computer's paths (set `VENICE_WEB_MCP_BASE_URL` / `VENICE_WEB_MCP_API_KEY` first for a proxy on another computer). It sets `tool_timeout_sec = 300`: a picture takes from a few seconds to a minute or two.
+- The MCP server runs on the computer of the app, and needs this repository there (the installer, or `--connect`, puts it there). Generation takes a while; an app with a short tool timeout may give up first.
+
 | | models |
 | --- | --- |
 | generate | `z-image-turbo` (default), `chroma`, `wai-illu` (anime), `krea-2-turbo`, `stable-diffusion-3.5-rev2`, `lustify-sdxl`, `lustify-v8` |

@@ -42,7 +42,9 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/choose-models.mjs` | choose which models the apps see (asks; or `--text all\|long\|none\|ids`, `--images all\|none\|ids`, `--list`); writes `VENICE_WEB_MODELS` / `VENICE_WEB_IMAGE_MODELS` into the settings file. Restart the proxy and sync afterwards (the installer menus do) |
 | `node src/sync.mjs` | add/update the OpenCode provider (only the listed models; for a proxy on another machine, the ones it lists) |
 | `node src/sync.mjs --default` | also set `model` and `small_model` |
-| `node src/sync.mjs --remove` | remove the provider again |
+| `node src/sync.mjs --remove` | remove the provider (and the image tools) again |
+| `node src/sync.mjs --no-images` | leave out the image tools (MCP server `venice-images`), which every sync adds otherwise |
+| `node src/mcp-images.mjs` | the image tools as an MCP server on stdin/stdout (the apps start it); `--codex-config` prints the Codex `config.toml` section |
 | `node src/sync.mjs --base-url <url>` | point OpenCode at a proxy on another machine (kept by later syncs) |
 | `node src/sync.mjs --api-key <key>` | the proxy's API key for OpenCode (kept by later syncs) |
 | `node src/doctor.mjs` | diagnose node/session/proxy/config |
@@ -77,6 +79,8 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
 | `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
 | `VENICE_WEB_IMAGE_KEEP_REFUSED` | off | `1` returns black or content-violation pictures as Venice sent them, instead of leaving them out (and answering 400 `content_policy_violation` when none is left) |
+| `VENICE_WEB_MCP` | on | `off` keeps the sync from adding the image tools to OpenCode |
+| `VENICE_WEB_MCP_BASE_URL` / `VENICE_WEB_MCP_API_KEY` | this machine's proxy / `VENICE_WEB_API_KEY` | the proxy and key the image tools (`src/mcp-images.mjs`) use; the sync writes them into OpenCode's entry |
 | `VENICE_WEB_SYSTEM_PROMPT` | none | a system prompt for chat requests that bring none of their own (the app's prompt always wins). `\n` in the value is a line break; `@/path/file.txt` reads the prompt from a file at each request |
 | `VENICE_WEB_SYSTEM_PROMPT_<MODEL>` | none | the same for one model, winning over the general one; `<MODEL>` is the id in capitals with every other character as `_`, e.g. `VENICE_WEB_SYSTEM_PROMPT_QWEN3_6_27B` |
 | `VENICE_WEB_JUDGE_TIMEOUT` | `45000` | judge timeout (ms); a late judge keeps the reply |

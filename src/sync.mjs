@@ -9,13 +9,20 @@
  *   node src/sync.mjs --config <path> # target another config file
  *   node src/sync.mjs --base-url <url> # proxy on another machine (kept on later syncs)
  *   node src/sync.mjs --api-key <key>  # the proxy's VENICE_WEB_API_KEY (kept on later syncs)
+ *   node src/sync.mjs --no-images      # without the image tools (MCP server venice-images)
+ *   node src/sync.mjs --mcp-script <path> # the image MCP server to register (default: the one next to this file)
  *
  * Only the models the proxy lists are written: VENICE_WEB_MODELS here, or,
  * for a proxy on another machine, that proxy's own /v1/models.
+ *
+ * It also registers the image tools (src/mcp-images.mjs) as the local MCP
+ * server `venice-images`, pointed at the same proxy, so OpenCode can make
+ * pictures; `--no-images` (or VENICE_WEB_MCP=off) leaves them out.
  */
 import './lib/load-env.mjs'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { apiKey, chatRoute, opencodeConfig, port, providerID } from './lib/config.mjs'
 import { DEFAULT_MODEL, DEFAULT_SMALL_MODEL, MODEL_ALIASES, MODELS, openCodeModel, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
@@ -28,6 +35,18 @@ const flag = (name, fallback) => {
 }
 
 const configPath = path.resolve(flag('config') ?? opencodeConfig)
+
+/** The local MCP server with the image tools (src/mcp-images.mjs). */
+export const MCP_ID = 'venice-images'
+// --mcp-script: a copy that outlives this run (the --connect installers sync from a temporary download)
+const mcpScript = path.resolve(flag('mcp-script') ?? fileURLToPath(new URL('./mcp-images.mjs', import.meta.url)))
+const wantImages = !args.includes('--no-images') && !/^(0|off|false|no)$/i.test(process.env.VENICE_WEB_MCP ?? '')
+
+function removeImageTools(config) {
+  if (!config.mcp?.[MCP_ID]) return
+  delete config.mcp[MCP_ID]
+  if (!Object.keys(config.mcp).length) delete config.mcp
+}
 
 /**
  * `--base-url` wins; else a base URL the user pointed at another machine (the
@@ -87,6 +106,7 @@ const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf
 
 if (args.includes('--remove')) {
   delete config.provider?.[providerID]
+  removeImageTools(config)
   if (String(config.model ?? '').startsWith(`${providerID}/`)) delete config.model
   if (String(config.small_model ?? '').startsWith(`${providerID}/`)) delete config.small_model
 } else {
@@ -105,6 +125,12 @@ if (args.includes('--remove')) {
       Object.entries(MODELS).filter(([id]) => visible.includes(id)).map(([id, model]) => [id, openCodeModel(model, routeFor(id, chatRoute))]),
     ),
   }
+  if (wantImages) {
+    config.mcp ??= {}
+    const environment = { VENICE_WEB_MCP_BASE_URL: baseURL }
+    if (key && key !== providerID) environment.VENICE_WEB_MCP_API_KEY = key
+    config.mcp[MCP_ID] = { type: 'local', command: [process.execPath, mcpScript], environment, enabled: config.mcp[MCP_ID]?.enabled ?? true }
+  } else removeImageTools(config)
   // a default the user hid moves to the first model still listed
   const listed = (id) => visible.includes(id)
   const firstListed = (preferred) => (listed(preferred) ? preferred : visible[0])
@@ -135,6 +161,6 @@ writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`)
 renameSync(tmp, configPath)
 
 const count = Object.keys(config.provider?.[providerID]?.models ?? {}).length
-if (!args.includes('--remove')) log(`updated ${configPath} - provider "${providerID}" with ${count} models`)
+if (!args.includes('--remove')) log(`updated ${configPath} - provider "${providerID}" with ${count} models${config.mcp?.[MCP_ID] ? `, image tools (MCP "${MCP_ID}")` : ''}`)
 if (args.includes('--default') && config.model) log(`default model: ${config.model}`)
 if (args.includes('--remove')) warn(`provider "${providerID}" removed`)

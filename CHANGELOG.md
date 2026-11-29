@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Pictures in OpenCode and Codex without a skill.** `src/mcp-images.mjs`
+  is a dependency-free MCP server (stdio) with `generate_image`,
+  `edit_image` and `list_image_models`; pictures are saved in the project
+  (`generated-images/` or `output_dir`) and the agent gets the path, or the
+  refusal as an error. Every OpenCode sync registers it as the local MCP
+  server `venice-images` with the provider's base URL and key
+  (`--no-images` / `VENICE_WEB_MCP=off` leave it out, `--remove` takes it
+  out); `--codex-config` prints the Codex section.
+
 - **A black picture is an error, not a result.** Venice answers a refused
   or failed generation with HTTP 200 and a black picture; an agent then
   spent a long time working out what happened. The proxy now leaves out

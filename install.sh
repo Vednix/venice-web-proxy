@@ -971,10 +971,14 @@ connect_opencode() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   git clone --depth 1 ${REPO_BRANCH:+-b "$REPO_BRANCH"} "$REPO_URL" "$tmp" >/dev/null 2>&1 || die "could not clone $REPO_URL"
-  set -- "$tmp/src/sync.mjs" --base-url "$base" --config "$CONFIG_FILE"
+  # the image tools (MCP server) run on this computer: keep a copy that outlives the download
+  tools="${VENICE_WEB_TOOLS_DIR:-$HOME/.local/share/venice-web-proxy-images}"
+  rm -rf "$tools" && mkdir -p "$tools" && cp -R "$tmp/src" "$tmp/package.json" "$tools/" || die "could not copy the image tools to $tools"
+  set -- "$tmp/src/sync.mjs" --base-url "$base" --config "$CONFIG_FILE" --mcp-script "$tools/src/mcp-images.mjs"
   [ -n "$key" ] && set -- "$@" --api-key "$key"
   if [ "$DEFAULT" = 1 ] || { [ "$TTY" = 1 ] && yesno "Make a Venice model the OpenCode default? [Y/n] " y; }; then set -- "$@" --default; fi
   node "$@"
+  note "image tools (generate_image, edit_image) in $tools"
   say "" "Done. Restart OpenCode and pick a venice-web model." "After the proxy is updated, run this command again so OpenCode learns new models and limits."
 }
 

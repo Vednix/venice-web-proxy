@@ -96,3 +96,24 @@ test('sync: --api-key writes the proxy key and later syncs keep it; none gives t
   assert.equal(runSync(keyed, '--api-key', second).written.provider['venice-web'].options.apiKey, second)
   assert.equal(runSync(null).written.provider['venice-web'].options.apiKey, 'venice-web')
 })
+
+test('sync: registers the image tools as an MCP server on the same proxy, --remove / --no-images take them out', () => {
+  const key = `vw-${randomUUID()}`
+  const { written, output } = runSync({ mcp: { other: { type: 'local', command: ['x'] } } }, '--base-url', 'http://10.0.0.5:4000/v1', '--api-key', key)
+  const entry = written.mcp['venice-images']
+  assert.equal(entry.type, 'local')
+  assert.equal(entry.command[0], process.execPath)
+  assert.match(entry.command[1], /mcp-images\.mjs$/)
+  assert.deepEqual(entry.environment, { VENICE_WEB_MCP_BASE_URL: 'http://10.0.0.5:4000/v1', VENICE_WEB_MCP_API_KEY: key })
+  assert.equal(entry.enabled, true)
+  assert.deepEqual(written.mcp.other, { type: 'local', command: ['x'] })
+  assert.match(output, /image tools \(MCP "venice-images"\)/)
+  // a user's "enabled: false" survives a later sync
+  assert.equal(runSync({ mcp: { 'venice-images': { enabled: false } } }).written.mcp['venice-images'].enabled, false)
+  assert.equal(runSync({ mcp: { 'venice-images': entry } }, '--no-images').written.mcp, undefined)
+  const removed = runSync({ mcp: { 'venice-images': entry, other: { type: 'local' } } }, '--remove').written
+  assert.deepEqual(Object.keys(removed.mcp), ['other'])
+  assert.equal(runSync(null, '--mcp-script', '/opt/tools/src/mcp-images.mjs').written.mcp['venice-images'].command[1], path.resolve('/opt/tools/src/mcp-images.mjs'))
+  // the open local proxy: no key in the environment
+  assert.deepEqual(runSync(null).written.mcp['venice-images'].environment, { VENICE_WEB_MCP_BASE_URL: 'http://127.0.0.1:3456/v1' })
+})

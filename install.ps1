@@ -834,13 +834,22 @@ function Connect-OpenCode([string]$Url) {
   }
   Step '3/3' 'OpenCode'
   $source = Get-Source
-  $arguments = @((Join-Path $source 'src\sync.mjs'), '--base-url', $base, '--config', $OpenCodeConfig)
+  # the image tools (MCP server) run on this computer: keep a copy that outlives the download
+  $tools = if ($env:VENICE_WEB_TOOLS_DIR) { $env:VENICE_WEB_TOOLS_DIR } else { Join-Path $env:LOCALAPPDATA 'venice-web-proxy-images' }
+  try {
+    if (Test-Path $tools) { Remove-Item -LiteralPath $tools -Recurse -Force -ErrorAction Stop }
+    New-Item -ItemType Directory -Force -Path $tools | Out-Null
+    Copy-Item -LiteralPath (Join-Path $source 'src') -Destination $tools -Recurse -Force -ErrorAction Stop
+    Copy-Item -LiteralPath (Join-Path $source 'package.json') -Destination $tools -Force -ErrorAction Stop
+  } catch { Fail "could not copy the image tools to ${tools}: $($_.Exception.Message)" }
+  $arguments = @((Join-Path $source 'src\sync.mjs'), '--base-url', $base, '--config', $OpenCodeConfig, '--mcp-script', (Join-Path $tools 'src\mcp-images.mjs'))
   if ($key) { $arguments += @('--api-key', $key) }
   if (-not $Interactive -or (AskYesNo 'Make a Venice model the OpenCode default?' $true)) { $arguments += '--default' }
   $code = Invoke-Node -Arguments $arguments
   if ($code -ne 0) { Fail 'could not write the OpenCode settings' }
   Write-Host ''
   Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host 'All done. Restart OpenCode and pick a venice-web model.' -ForegroundColor Green
+  Dim "Image tools (generate_image, edit_image): $tools"
   Dim 'After the proxy is updated, run this command again so OpenCode learns new models and limits.'
 }
 
