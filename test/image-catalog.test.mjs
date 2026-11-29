@@ -141,7 +141,14 @@ test('GET /v1/images/models answers the catalogue; /v1/models keeps its contract
     const models = await (await fetch(`${base}/v1/models`)).json()
     assert.equal(models.object, 'list')
     assert.deepEqual(models.data.map((model) => model.id), Object.keys(MODELS))
-    for (const model of models.data) assert.deepEqual(Object.keys(model).sort(), ['context_length', 'id', 'name', 'object', 'owned_by'])
+    for (const model of models.data) {
+      assert.deepEqual(Object.keys(model).sort(), ['architecture', 'capabilities', 'context_length', 'created', 'id', 'max_output_tokens', 'name', 'object', 'owned_by', 'supported_parameters'])
+      assert.equal(model.capabilities.reasoning, MODELS[model.id].reasoning)
+      assert.equal(model.capabilities.reasoning, model.supported_parameters.includes('reasoning_effort'))
+      assert.equal(model.architecture.input_modalities.includes('image'), MODELS[model.id].vision)
+    }
+    // the real reading limit, not the catalogue figure
+    assert.equal(models.data.find((model) => model.id === 'qwen3-vl-235b-a22b').context_length, 40000)
   })
 })
 

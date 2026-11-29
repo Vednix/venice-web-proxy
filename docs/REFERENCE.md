@@ -17,7 +17,7 @@ The proxy exposes:
 | Route | Purpose |
 | --- | --- |
 | `GET /health` | liveness + signed-in account (without the API key: only whether it is up) |
-| `GET /v1/models` | the free web catalogue |
+| `GET /v1/models` | the free web catalogue (the models `VENICE_WEB_MODELS` lists). Besides OpenAI's fields each entry has `context_length` (what the model really reads), `max_output_tokens`, `capabilities` (`tools`, `reasoning`, `vision`, `documents`), `architecture.input_modalities` and `supported_parameters` (`reasoning_effort` on reasoning models; `temperature`/`top_p`/`max_tokens` only on the classic route), as other OpenAI-compatible servers add them |
 | `POST /v1/chat/completions` | streaming and non-streaming chat, with tool emulation |
 | `POST /v1/images/generations`, `/v1/images/edits`, `GET /v1/images/models` | [image generation and editing](IMAGES.md) |
 | `POST /reload` | drop cached token/attestation (after re-login) |

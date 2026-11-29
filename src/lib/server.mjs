@@ -32,7 +32,7 @@ import {
   toVeniceRequest,
   withRetryReminder,
 } from './emulate.mjs'
-import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, resolveModelId, routeFor, staleConfigHint, upstreamId } from './models.mjs'
+import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, resolveModelId, routeFor, staleConfigHint, upstreamId, windowFor } from './models.mjs'
 import {
   CLASSIC_PATH,
   answerStarted,
@@ -109,18 +109,37 @@ async function readJson(req) {
   return parseJsonText((await readRaw(req)).toString('utf8'))
 }
 
-/** Model catalog in OpenAI shape: the models VENICE_WEB_MODELS lists (all by default). */
+/**
+ * Model catalog in OpenAI shape: the models VENICE_WEB_MODELS lists (all by
+ * default). OpenAI's own list has no capabilities, so the extra fields follow
+ * what other OpenAI-compatible servers add (OpenRouter's `architecture` and
+ * `supported_parameters`, a plain `capabilities` object); clients that do not
+ * know them ignore them. `context_length` is what the model really reads on
+ * its route, not the catalogue's figure (docs/MODELS.md).
+ */
 export function modelList(env = process.env) {
   const visible = new Set(visibleTextModels(env, chatRoute))
   return {
     object: 'list',
-    data: Object.entries(MODELS).filter(([id]) => visible.has(id)).map(([id, model]) => ({
-      id,
-      object: 'model',
-      owned_by: providerID,
-      name: model.name,
-      context_length: model.context,
-    })),
+    data: Object.entries(MODELS)
+      .filter(([id]) => visible.has(id))
+      .map(([id, model]) => {
+        const route = routeFor(id, chatRoute)
+        const input = ['text', ...(model.vision ? ['image'] : []), ...(model.documents === false ? [] : ['file'])]
+        return {
+          id,
+          object: 'model',
+          created: 0,
+          owned_by: providerID,
+          name: model.name,
+          context_length: windowFor(model, route) ?? model.context,
+          max_output_tokens: model.output,
+          capabilities: { tools: true, reasoning: !!model.reasoning, vision: !!model.vision, documents: model.documents !== false },
+          architecture: { input_modalities: input, output_modalities: ['text'] },
+          // the agent route ignores temperature, top_p and max_tokens (docs/PROTOCOL.md §2d)
+          supported_parameters: ['tools', 'tool_choice', ...(model.reasoning ? ['reasoning_effort'] : []), ...(route === 'classic' ? ['temperature', 'top_p', 'max_tokens'] : [])],
+        }
+      }),
   }
 }
 

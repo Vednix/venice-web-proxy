@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`/v1/models` says what each model can do.** Besides OpenAI's fields:
+  `context_length` is now what the model really reads (was the catalogue
+  figure), plus `max_output_tokens`, `capabilities` (tools, reasoning,
+  vision, documents), `architecture.input_modalities` and
+  `supported_parameters`, in the shape other OpenAI-compatible servers use.
+
 - **Choose which models your apps see.** `VENICE_WEB_MODELS` (text: `all`,
   `long`, `none` or ids) and `VENICE_WEB_IMAGE_MODELS` (`all`, `none` or
   ids) filter `/v1/models`, `/v1/images/models` and the OpenCode provider;
