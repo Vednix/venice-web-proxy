@@ -533,7 +533,11 @@ function Show-Details {
 function Show-Log {
   Section 'Proxy log (last 40 lines)'
   Dim $LogFile
-  if (Get-Content $EnvFile -ErrorAction SilentlyContinue | Where-Object { $_ -match '^VENICE_WEB_LOG=["'']?(0|off|false|no)["'']?\s*$' }) { Dim 'logging is disabled: the proxy writes nothing' }
+  $settings = @(Get-Content $EnvFile -ErrorAction SilentlyContinue)
+  $level = ($settings | Where-Object { $_ -match '^VENICE_WEB_LOG_LEVEL=' } | Select-Object -Last 1) -replace '^VENICE_WEB_LOG_LEVEL=["'']?([^"'']*)["'']?\s*$', '$1'
+  if (-not $level -and ($settings | Where-Object { $_ -match '^VENICE_WEB_LOG=["'']?(0|off|false|no)["'']?\s*$' })) { $level = 'off' }
+  if ($level -eq 'off') { Dim 'log level Off: the proxy writes nothing' }
+  elseif ($level -eq 'errors') { Dim 'log level Errors only: the proxy writes problems and warnings only' }
   Write-Host ''
   if ((Test-Path $LogFile) -and (Get-Item $LogFile).Length -gt 0) {
     # the time dimmed, problems in colour
@@ -888,7 +892,7 @@ function Show-Menu {
   if ($autostart) { Option '7' 'Stop starting it when I sign in to Windows' } else { Option '7' 'Start it automatically when I sign in to Windows' }
   Section 'Problems'
   Option '8' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '9' 'Logs' '(view, delete, logging settings)'
+  Option '9' 'Logs' '(view, delete, log level)'
   Section 'Maintenance'
   if ($script:UpdateState -eq 'available') {
     Write-Host '    10) ' -ForegroundColor Cyan -NoNewline; Write-Host 'Update to the latest version  ' -NoNewline

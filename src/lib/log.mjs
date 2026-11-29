@@ -25,27 +25,28 @@ function toFile(parts) {
   }
 }
 
-let enabled = true
+// the proxy sets its VENICE_WEB_LOG_LEVEL; other commands print everything
+let level = 'standard'
 
-/** Turns every log line on or off (the proxy follows VENICE_WEB_LOG). */
-export function setLogging(on) {
-  enabled = !!on
+/** `off`, `errors` (warn and fail only), `standard` or `full` (config.mjs). */
+export function setLogLevel(value) {
+  level = value
 }
 
 export function log(...parts) {
-  if (!enabled) return
+  if (level === 'off' || level === 'errors') return
   console.log(stamp(), ...parts)
   toFile([stamp(), ...parts])
 }
 
 export function warn(...parts) {
-  if (!enabled) return
+  if (level === 'off') return
   console.warn(stamp(), ...parts)
   toFile([stamp(), ...parts])
 }
 
 export function fail(...parts) {
-  if (!enabled) return
+  if (level === 'off') return
   console.error(stamp(), ...parts)
   toFile([stamp(), ...parts])
 }
@@ -64,7 +65,7 @@ export const preview = (value, length = 140) => JSON.stringify(String(value ?? '
 
 /**
  * What a log line says about something a person or a model wrote: its start
- * when VENICE_WEB_LOG_CONTENT is on, otherwise only its length. Use this, not
+ * at VENICE_WEB_LOG_LEVEL=full, otherwise only its length. Use this, not
  * `preview()`, for answers, tool arguments, prompts and the judge's reason.
  */
 export const excerpt = (value, length = 140, show = logContent) => {
@@ -74,7 +75,7 @@ export const excerpt = (value, length = 140, show = logContent) => {
 
 /**
  * Whether log text holds conversation text the way older versions (or
- * VENICE_WEB_LOG_CONTENT=1) wrote it: tool arguments, an answer's start, the
+ * VENICE_WEB_LOG_LEVEL=full) wrote it: tool arguments, an answer's start, the
  * judge's reason, an image prompt.
  */
 export function hasConversationText(text) {

@@ -4,7 +4,7 @@
  * everything private taken out. Pure: the caller gathers the facts.
  */
 
-const SETTINGS_SHOWN = ['VENICE_WEB_PORT', 'VENICE_WEB_CHAT_ROUTE', 'VENICE_WEB_IMAGE_ROUTE', 'VENICE_WEB_TRANSPORT', 'VENICE_WEB_CURL_TLS_ARGS', 'VENICE_WEB_MODELS', 'VENICE_WEB_IMAGE_MODELS', 'VENICE_WEB_REASONING', 'VENICE_WEB_DEBUG', 'VENICE_WEB_LOG', 'VENICE_WEB_LOG_CONTENT', 'VENICE_WEB_IMAGE_KEEP_REFUSED', 'VENICE_WEB_MCP']
+const SETTINGS_SHOWN = ['VENICE_WEB_PORT', 'VENICE_WEB_CHAT_ROUTE', 'VENICE_WEB_IMAGE_ROUTE', 'VENICE_WEB_TRANSPORT', 'VENICE_WEB_CURL_TLS_ARGS', 'VENICE_WEB_MODELS', 'VENICE_WEB_IMAGE_MODELS', 'VENICE_WEB_REASONING', 'VENICE_WEB_DEBUG', 'VENICE_WEB_LOG_LEVEL', 'VENICE_WEB_LOG', 'VENICE_WEB_LOG_CONTENT', 'VENICE_WEB_IMAGE_KEEP_REFUSED', 'VENICE_WEB_MCP']
 // only whether they are set: their values are private or long
 const SETTINGS_SET = ['VENICE_WEB_API_KEY', 'VENICE_WEB_API_KEY_FILE', 'VENICE_WEB_SYSTEM_PROMPT', 'VENICE_WEB_USER_AGENT', 'VENICE_WEB_CONFIG_DIR', 'VENICE_WEB_SESSION']
 
@@ -17,7 +17,7 @@ const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  */
 /**
  * A log line without what a person or a model wrote, for a public report:
- * lines written with VENICE_WEB_LOG_CONTENT=1, or by versions before it,
+ * lines written at VENICE_WEB_LOG_LEVEL=full, or by versions before it,
  * quote tool arguments, answers, the judge's reason and image prompts.
  */
 export function hideConversationText(line) {

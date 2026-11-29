@@ -2,19 +2,17 @@
 
 ## Unreleased
 
-- **The log keeps no conversation text by default.** Request lines used to
-  quote the start of each answer, tool arguments (file paths, code,
-  commands), the judge's reason and image prompts. They now show only
-  lengths (`<- tools: exec(52 characters)`, `text: [532 characters]`).
-  `VENICE_WEB_LOG_CONTENT=1` brings the quotes back for troubleshooting.
-  In both menus, option 9 is now *Logs*: it shows the log, then offers
-  to enable message logging, disable logging, or delete the log files
-  (`src/log-settings.mjs`), and warns when older lines still hold
-  conversation text. The proxy says at start-up which mode it
-  is in, and warns while `VENICE_WEB_DEBUG` writes full replies.
-  `VENICE_WEB_LOG=off` (menu: *Logs* → *Disable logging*) makes
-  the proxy write no log at all; turning it off offers to delete the
-  current log.
+- **The log keeps no conversation text by default, and has a log level.**
+  Request lines used to quote the start of each answer, tool arguments
+  (file paths, code, commands), the judge's reason and image prompts. They
+  now show only lengths (`<- tools: exec(52 characters)`, `text: [532
+  characters]`). `VENICE_WEB_LOG_LEVEL` picks what is written: `standard`
+  (the default), `full` (with the quotes, for troubleshooting), `errors`
+  (problems and warnings only) or `off` (nothing). In both menus, option 9
+  is now *Logs (view, delete, log level)*: it shows the log, then offers
+  the levels and *Delete log files* (`src/log-settings.mjs`), and warns
+  when older lines still hold message text. The proxy writes its level at
+  start-up, and warns while `VENICE_WEB_DEBUG` writes full replies.
 
 - **A picture Venice refuses no longer stops the session.** When Venice
   fails a request with `activity 'agent-node' failed: Upstream error (422)`

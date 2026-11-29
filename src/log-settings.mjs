@@ -1,35 +1,33 @@
 #!/usr/bin/env node
 /**
- * venice-web log-settings - whether the proxy keeps a log, what it keeps,
- * and clearing it.
+ * venice-web log-settings - the proxy's log level, and deleting the log.
  *
- * By default the log keeps times, models, tool names and sizes, never what
- * you or the model wrote. VENICE_WEB_LOG_CONTENT=1 in the settings file adds
- * the start of each answer, tool arguments, the judge's reason and image
- * prompts, for troubleshooting. VENICE_WEB_LOG=off turns the log off
- * completely. Restart the proxy after changing either (the installer menus do).
+ * VENICE_WEB_LOG_LEVEL (src/lib/config.mjs):
+ *   standard  every request as times, models, tool names and sizes; no
+ *             message text (the default)
+ *   full      also prompts, replies and tool arguments, in plain text
+ *   errors    problems and warnings only
+ *   off       nothing at all
+ * Restart the proxy after changing it (the installer menus do).
  *
  *   node src/log-settings.mjs                 # asks
- *   node src/log-settings.mjs --status        # e.g. "log on, conversation text off"
- *   node src/log-settings.mjs --on | --off    # conversation text
- *   node src/log-settings.mjs --disable | --enable   # the whole log
+ *   node src/log-settings.mjs --status        # prints the level
+ *   node src/log-settings.mjs --level errors
  *   node src/log-settings.mjs --clear         # empties proxy.log, deletes debug.log
  *   node src/log-settings.mjs --log-file <path> ...   # the log the installer uses
  *
- * Exits with 0 when the setting changed (the menus restart the proxy), with 3
- * for "Back" or anything that needs no restart (clearing).
+ * Exits with 0 when the level changed (the menus restart the proxy), with 3
+ * for "Back" or anything that needs no restart (deleting).
  */
 import './lib/load-env.mjs'
 import { createInterface } from 'node:readline'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { configDir, logContent, logEnabled } from './lib/config.mjs'
+import { LOG_LEVELS, configDir, logLevel } from './lib/config.mjs'
 import { envFilePath, writeEnvValues } from './lib/env.mjs'
 import { hasConversationText } from './lib/log.mjs'
 
 const BACK = 3
-const KEY = 'VENICE_WEB_LOG_CONTENT'
-const LOG_KEY = 'VENICE_WEB_LOG'
 const args = process.argv.slice(2)
 const flag = (name) => {
   const index = args.indexOf(`--${name}`)
@@ -37,6 +35,13 @@ const flag = (name) => {
 }
 const logFile = flag('log-file') || process.env.VENICE_WEB_LOG_FILE || path.join(configDir, 'proxy.log')
 const debugFile = path.join(configDir, 'debug.log')
+
+const LEVELS = {
+  standard: ['Standard', 'requests and errors, without message text', 'recommended'],
+  full: ['Full', 'also prompts, replies and tool arguments, in plain text', 'troubleshooting only'],
+  errors: ['Errors only', 'problems and warnings'],
+  off: ['Off', 'nothing at all'],
+}
 
 const tty = process.stdout.isTTY && !process.env.NO_COLOR
 const paint = (code, text) => (tty ? `\x1b[${code}m${text}\x1b[0m` : text)
@@ -55,15 +60,10 @@ function read(file) {
   }
 }
 
-function setContent(on) {
-  const file = writeEnvValues({ [KEY]: on ? '1' : null }, envFilePath())
-  ok(on ? 'message logging enabled' : 'message logging disabled')
-  console.log(dim(`  saved in ${file}; applies when the proxy restarts`))
-}
-
-function setLog(on) {
-  const file = writeEnvValues({ [LOG_KEY]: on ? null : 'off' }, envFilePath())
-  ok(on ? 'logging enabled' : 'logging disabled')
+function setLevel(level) {
+  // one setting: the first names of the switches are taken out
+  const file = writeEnvValues({ VENICE_WEB_LOG_LEVEL: level === 'standard' ? null : level, VENICE_WEB_LOG: null, VENICE_WEB_LOG_CONTENT: null }, envFilePath())
+  ok(`log level: ${LEVELS[level][0]}`)
   console.log(dim(`  saved in ${file}; applies when the proxy restarts`))
 }
 
@@ -98,37 +98,32 @@ async function ask() {
     return new Promise((resolve) => waiting.push(resolve))
   }
   try {
-    section('Logging settings')
-    if (!logEnabled) console.log(`   Logging:         ${paint(32, 'disabled')} ${dim('(nothing is written)')}`)
-    else console.log(`   Logging:         enabled ${dim('(times, models, tool names, sizes, errors)')}`)
-    if (logEnabled) console.log(`   Message logging: ${logContent ? paint(33, 'enabled') : paint(32, 'disabled')} ${dim('(prompts, replies and tool arguments in plain text)')}`)
-    if (!logEnabled && read(logFile).trim()) caution('the log file still holds lines from before logging was disabled; pick "Delete log files" to remove them')
-    else if (!logContent && hasConversationText(read(logFile))) caution('older log lines still hold message text; pick "Delete log files" to remove them')
+    const [name, about] = LEVELS[logLevel]
+    section('Log level')
+    console.log(`   Now: ${paint(logLevel === 'full' ? 33 : 32, name)} ${dim(`(${about})`)}`)
+    const old = read(logFile)
+    if (logLevel !== 'full' && hasConversationText(old)) caution('older log lines still hold message text; pick "Delete log files" to remove them')
     if (existsSync(debugFile)) caution(`${debugFile} holds full model replies (VENICE_WEB_DEBUG); "Delete log files" deletes it too`)
-    section('What do you want to do?')
-    const choices = []
-    if (logEnabled) {
-      if (logContent) choices.push(['Disable message logging', '(recommended)', 'content'])
-      else choices.push(['Enable message logging', '(plain text; only while troubleshooting)', 'content'])
-      choices.push(['Disable logging', '(write nothing, not even errors)', 'log'])
-    } else choices.push(['Enable logging', '(without message text)', 'log'])
-    choices.push(['Delete log files', '', 'clear'])
-    choices.forEach(([label, hint], i) => option(i + 1, label, hint))
+    section('Choose a log level')
+    LOG_LEVELS.forEach((level, i) => {
+      const [label, text, tag] = LEVELS[level]
+      const tags = [tag, level === logLevel && 'current'].filter(Boolean)
+      option(i + 1, `${label.padEnd(13)}${dim(text)}`, tags.length ? `(${tags.join(', ')})` : '')
+    })
+    option(LOG_LEVELS.length + 1, 'Delete log files')
     option(0, 'Back')
-    const picked = choices[Number((await question(prompt('Choose', '0'))).trim()) - 1]?.[2]
-    if (picked === 'content') {
-      setContent(!logContent)
-      return true
+    const index = Number((await question(prompt('Choose', '0'))).trim()) - 1
+    if (index === LOG_LEVELS.length) clear()
+    const level = LOG_LEVELS[index]
+    if (!level || level === logLevel) return false
+    setLevel(level)
+    // leaving "full", or turning the log off: what the log holds now can go
+    const leftover = level === 'off' ? old.trim() || existsSync(debugFile) : level !== 'full' && (hasConversationText(old) || existsSync(debugFile))
+    if (leftover) {
+      const answer = (await question(prompt('Also delete the current log files?', 'Y/n'))).trim()
+      if (!/^n/i.test(answer)) clear()
     }
-    if (picked === 'log') {
-      setLog(!logEnabled)
-      if (logEnabled && (existsSync(logFile) || existsSync(debugFile))) {
-        const answer = (await question(prompt('Also delete the current log files?', 'Y/n'))).trim()
-        if (!/^n/i.test(answer)) clear()
-      }
-      return true
-    }
-    if (picked === 'clear') clear()
+    return true
     return false
   } finally {
     rl.close()
@@ -136,11 +131,12 @@ async function ask() {
 }
 
 async function main() {
-  if (args.includes('--status')) return console.log(`log ${logEnabled ? 'on' : 'off'}, conversation text ${logContent ? 'on' : 'off'}`)
-  if (args.includes('--on')) return setContent(true)
-  if (args.includes('--off')) return setContent(false)
-  if (args.includes('--disable')) return setLog(false)
-  if (args.includes('--enable')) return setLog(true)
+  if (args.includes('--status')) return console.log(logLevel)
+  const level = flag('level')
+  if (level !== undefined) {
+    if (!LOG_LEVELS.includes(level)) throw new Error(`unknown log level: ${level} (${LOG_LEVELS.join(', ')})`)
+    return setLevel(level)
+  }
   if (args.includes('--clear')) {
     clear()
     process.exitCode = BACK

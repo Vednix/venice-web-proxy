@@ -33,22 +33,37 @@ test('hasConversationText finds what older versions wrote, not the new lines', (
   assert.equal(hasConversationText(current.join('\n')), false)
 })
 
-test('setLogging(false) silences every line; the other commands keep the default', async () => {
-  const { fail, log, setLogging, warn } = await import('../src/lib/log.mjs')
-  const seen = []
+test('setLogLevel: off writes nothing, errors only problems, standard and full everything', async () => {
+  const { fail, log, setLogLevel, warn } = await import('../src/lib/log.mjs')
   const saved = [console.log, console.warn, console.error]
-  console.log = console.warn = console.error = (...parts) => seen.push(parts.join(' '))
-  try {
-    setLogging(false)
+  const run = (level) => {
+    const seen = []
+    console.log = (...parts) => seen.push(`log ${parts.join(' ')}`)
+    console.warn = (...parts) => seen.push(`warn ${parts.join(' ')}`)
+    console.error = (...parts) => seen.push(`fail ${parts.join(' ')}`)
+    setLogLevel(level)
     log('a')
     warn('b')
     fail('c')
-    assert.deepEqual(seen, [])
-    setLogging(true)
-    log('d')
-    assert.equal(seen.length, 1)
+    return seen.map((line) => line.split(' ')[0])
+  }
+  try {
+    assert.deepEqual(run('off'), [])
+    assert.deepEqual(run('errors'), ['warn', 'fail'])
+    assert.deepEqual(run('standard'), ['log', 'warn', 'fail'])
+    assert.deepEqual(run('full'), ['log', 'warn', 'fail'])
   } finally {
     ;[console.log, console.warn, console.error] = saved
-    setLogging(true)
+    setLogLevel('standard')
   }
+})
+
+test('logLevelFrom: the level, else the first names of the switches, else standard', async () => {
+  const { logLevelFrom } = await import('../src/lib/config.mjs')
+  assert.equal(logLevelFrom({}), 'standard')
+  assert.equal(logLevelFrom({ VENICE_WEB_LOG_LEVEL: 'Errors' }), 'errors')
+  assert.equal(logLevelFrom({ VENICE_WEB_LOG_LEVEL: 'bogus' }), 'standard')
+  assert.equal(logLevelFrom({ VENICE_WEB_LOG: 'off' }), 'off')
+  assert.equal(logLevelFrom({ VENICE_WEB_LOG_CONTENT: '1' }), 'full')
+  assert.equal(logLevelFrom({ VENICE_WEB_LOG_LEVEL: 'standard', VENICE_WEB_LOG_CONTENT: '1' }), 'standard')
 })

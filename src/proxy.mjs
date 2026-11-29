@@ -12,14 +12,14 @@ import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { createServer } from './lib/server.mjs'
 import { existsSync, readFileSync } from 'node:fs'
-import { apiKey, chatRoute, debug, host, isLoopback, logContent, logEnabled, opencodeConfig, port, providerID, requestTimeoutMs, sessionFile } from './lib/config.mjs'
-import { log, setLogging, warn } from './lib/log.mjs'
+import { apiKey, chatRoute, debug, host, isLoopback, logLevel, opencodeConfig, port, providerID, requestTimeoutMs, sessionFile } from './lib/config.mjs'
+import { log, setLogLevel, warn } from './lib/log.mjs'
 import { loadSession, mintToken } from './lib/venice.mjs'
 import { configDrift, describeDrift, modelIds, routeFor } from './lib/models.mjs'
 import { visibleTextModels } from './lib/model-filter.mjs'
 
-// VENICE_WEB_LOG=off: not one line, not even at start-up
-setLogging(logEnabled)
+// VENICE_WEB_LOG_LEVEL: off writes not one line, errors only problems
+setLogLevel(logLevel)
 
 const loginCmd = fileURLToPath(new URL('./login.mjs', import.meta.url))
 const syncCmd = fileURLToPath(new URL('./sync.mjs', import.meta.url))
@@ -58,7 +58,7 @@ http.on('request', (req, res) => {
 http.listen(port, host, async () => {
   log(`venice-web proxy on http://${host}:${port}/v1 - ${modelIds.length} free web models`)
   log(`session: ${sessionFile}`)
-  log(logContent ? 'log: conversation text included (VENICE_WEB_LOG_CONTENT=1)' : 'log: no conversation text (VENICE_WEB_LOG_CONTENT=1 adds it)')
+  log(`log level: ${logLevel}${logLevel === 'full' ? ' (prompts, replies and tool arguments in plain text)' : ' (no message text)'}`)
   if (debug) warn('VENICE_WEB_DEBUG is on: debug.log keeps every model reply in full')
   if (apiKey) log('API key required (Authorization: Bearer …)')
   else if (!isLoopback(host)) {

@@ -84,12 +84,28 @@ export const debug = !!process.env.VENICE_WEB_DEBUG
  * default: the log then keeps times, models, tool names and sizes only.
  */
 /**
- * `VENICE_WEB_LOG=off`: the proxy writes no log at all (src/proxy.mjs turns
- * the logger off; the other commands still print to the terminal).
+ * `VENICE_WEB_LOG_LEVEL`: what the proxy writes to its log.
+ * - `off`: nothing at all
+ * - `errors`: problems and warnings only
+ * - `standard` (default): every request too, as times, models, tool names
+ *   and sizes, never what a person or a model wrote
+ * - `full`: also the start of each answer, tool arguments, the judge's reason
+ *   and image prompts, in plain text (for troubleshooting)
+ * `VENICE_WEB_LOG=off` and `VENICE_WEB_LOG_CONTENT=1` (the first names) still
+ * mean `off` and `full` when the level is not set.
  */
-export const logEnabled = !/^(0|off|false|no)$/i.test(process.env.VENICE_WEB_LOG ?? '')
+export const LOG_LEVELS = ['standard', 'full', 'errors', 'off']
 
-export const logContent = /^(1|true|on|yes)$/i.test(process.env.VENICE_WEB_LOG_CONTENT ?? '')
+export function logLevelFrom(env = process.env) {
+  const level = String(env.VENICE_WEB_LOG_LEVEL ?? '').trim().toLowerCase()
+  if (LOG_LEVELS.includes(level)) return level
+  if (/^(0|off|false|no)$/i.test(env.VENICE_WEB_LOG ?? '')) return 'off'
+  if (/^(1|true|on|yes)$/i.test(env.VENICE_WEB_LOG_CONTENT ?? '')) return 'full'
+  return 'standard'
+}
+
+export const logLevel = logLevelFrom()
+export const logContent = logLevel === 'full'
 export const dumpFile = process.env.VENICE_WEB_DUMP
 
 /**
