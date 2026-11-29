@@ -511,9 +511,10 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
   say "  1) Update the code and restart (keeps the sign-in and the settings)"
   say "  2) Sign in again"
   say "  3) Change who can reach it (address, port, API key)"
-  say "  4) Show the connection details and run the checks"
-  say "  5) Show the end of the log"
-  say "  6) Uninstall"
+  say "  4) Diagnose a problem (signed out, blocked connection, not running...)"
+  say "  5) Restart the proxy"
+  say "  6) Show the end of the log"
+  say "  7) Uninstall"
   say "  0) Quit"
   ask "Choose [1]: " 1
   case "$REPLY" in
@@ -522,9 +523,10 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     3) settle_settings ask; restart_service
        if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" >/dev/null || true; fi
        show_details; exit 0 ;;
-    4) show_details; say ""; run_doctor; exit 0 ;;
-    5) show_logs; exit 0 ;;
-    6) if yesno "Remove the proxy? [y/N] " n; then
+    4) run_doctor; say ""; show_details; exit 0 ;;
+    5) restart_service; exit 0 ;;
+    6) show_logs; exit 0 ;;
+    7) if yesno "Remove the proxy? [y/N] " n; then
          if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
          uninstall
        fi

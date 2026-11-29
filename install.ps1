@@ -55,6 +55,7 @@ $StartupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Venice Web P
 $FirewallPrefix = 'Venice Web Proxy (TCP'
 $DefaultModel = 'deepseek-v4-1-flash-uncensored'
 $Interactive = -not $Yes
+$script:MenuDone = $false
 
 # ------------------------------------------------------------------ look and feel
 
@@ -123,7 +124,13 @@ function Invoke-Node {
     foreach ($line in $lines) {
       $text = if ($line -is [Management.Automation.ErrorRecord]) { $line.Exception.Message } else { [string]$line }
       $text = ($text -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z\s+', '').TrimEnd()
-      if ($text) { Dim "  $text" }
+      if (-not $text) { continue }
+      # doctor's verdicts in colour, everything else dimmed
+      if ($text -match '^FAIL\s') { Write-Host "    $text" -ForegroundColor Red }
+      elseif ($text -match '^ok\s') { Write-Host "    $text" -ForegroundColor DarkGreen }
+      elseif ($text -match 'What to do:$' -or $text -match '^- ') { Write-Host "    $text" -ForegroundColor Yellow }
+      elseif ($text -eq 'all checks passed') { Write-Host "    $text" -ForegroundColor Green }
+      else { Dim "  $text" }
     }
     return $LASTEXITCODE
   } finally { $ErrorActionPreference = $previous }
@@ -467,15 +474,26 @@ function Show-Log {
   if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 } else { Dim "no log yet ($LogFile)" }
 }
 
+# Stop-Process returns before Windows lets go of the files; retry a few times.
+function Remove-Folder([string]$Folder) {
+  for ($i = 0; $i -lt 10; $i++) {
+    if (-not (Test-Path $Folder)) { return $true }
+    try { Remove-Item $Folder -Recurse -Force -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 700 }
+  }
+  Warn "could not remove $Folder completely (a file is still in use); delete it by hand after a restart"
+  return $false
+}
+
 function Remove-Proxy([bool]$RemoveData) {
   Stop-Proxy
+  Start-Sleep -Seconds 1
   foreach ($link in @($Shortcut, $StartupLink)) { if (Test-Path $link) { Remove-Item $link -Force } }
   if ((Test-Path $OpenCodeConfig) -and (Test-Path (Join-Path $InstallDir 'src\sync.mjs')) -and $script:NodeExe) {
     Invoke-Node -Arguments @((Join-Path $InstallDir 'src\sync.mjs'), '--remove', '--config', $OpenCodeConfig) | Out-Null
   }
-  if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
+  Remove-Folder $InstallDir | Out-Null
   if ($RemoveData) {
-    if (Test-Path $ConfigDir) { Remove-Item $ConfigDir -Recurse -Force }
+    Remove-Folder $ConfigDir | Out-Null
     Ok "removed $InstallDir and $ConfigDir (sign-in, settings, log)"
   } else {
     Ok "removed $InstallDir (sign-in and settings kept in $ConfigDir)"
@@ -587,7 +605,9 @@ function Show-Menu {
   Write-Host ''
   Write-Host '   Account    ' -ForegroundColor DarkGray -NoNewline
   if ($account) { Write-Host $account -ForegroundColor White } else { Write-Host 'not signed in' -ForegroundColor Yellow }
-  Write-Host '   Address    ' -ForegroundColor DarkGray -NoNewline; Write-Host "$(Get-Setting 'VENICE_WEB_HOST'):$(Get-Setting 'VENICE_WEB_PORT')" -ForegroundColor White
+  $menuHost = Get-Setting 'VENICE_WEB_HOST'; if (-not $menuHost) { $menuHost = '127.0.0.1' }
+  $menuPort = Get-Setting 'VENICE_WEB_PORT'; if (-not $menuPort) { $menuPort = '3456' }
+  Write-Host '   Address    ' -ForegroundColor DarkGray -NoNewline; Write-Host "${menuHost}:$menuPort" -ForegroundColor White
   Write-Host '   Running    ' -ForegroundColor DarkGray -NoNewline
   if (Wait-ProxyOnce) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
   $autostart = Test-Autostart
@@ -601,7 +621,7 @@ function Show-Menu {
   Option '5' 'Restart the proxy'
   if ($autostart) { Option '6' 'Stop starting it with Windows' } else { Option '6' 'Start it by itself when I sign in to Windows' }
   Option '7' 'Show the end of the log'
-  Option '8' 'Run the checks'
+  Option '8' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
   Option '9' 'Uninstall'
   Option '0' 'Quit'
   switch (Ask 'Choose' '1') {
@@ -621,10 +641,17 @@ function Show-Menu {
     '7' { Show-Log }
     '8' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
     '9' {
-      if (AskYesNo 'Remove the proxy?' $false) { Remove-Proxy (AskYesNo 'Also delete the sign-in, settings and log?' $false) }
+      if (AskYesNo 'Remove the proxy?' $false) {
+        Remove-Proxy (AskYesNo 'Also delete the sign-in, settings and log?' $false)
+        $script:MenuDone = $true
+        return
+      }
     }
-    default { }
+    '0' { $script:MenuDone = $true; return }
+    default { return }
   }
+  Write-Host ''
+  Read-Host '  Press Enter to go back to the menu' | Out-Null
 }
 
 function Wait-ProxyOnce {
@@ -636,11 +663,25 @@ function Main {
   if ($Uninstall) { Get-NodeMajor | Out-Null; Remove-Proxy ([bool]$Purge); return }
   if ($Logs) { Show-Log; return }
   if ($Status) { Show-Details; return }
-  $installed = Test-Path (Join-Path $InstallDir 'src\proxy.mjs')
+  # the code alone is not an install: without the settings file (a purge, a
+  # half-finished uninstall) the questions have to be asked again
+  $installed = (Test-Path (Join-Path $InstallDir 'src\proxy.mjs')) -and (Test-Path $EnvFile)
   if ($installed) { Get-NodeMajor | Out-Null }
   if ($Update) { Install-All $false ([bool]$Login); return }
   $anyOption = $Public -or $ListenHost -or $Port -gt 0 -or $ApiKey -or $Login -or $Yes -or $SkipCheck -or $NoAutostart
-  if ($installed -and $Interactive -and -not $anyOption) { Show-Menu; return }
+  if ($installed -and $Interactive -and -not $anyOption) {
+    # the menu stays open until "Quit": people expect to do several things in a row
+    $script:MenuDone = $false
+    do {
+      try { Show-Menu | Out-Host }
+      catch {
+        Write-Host ''
+        Write-Host "  error: $($_.Exception.Message)" -ForegroundColor Red
+        Read-Host '  Press Enter to go back to the menu' | Out-Null
+      }
+    } until ($script:MenuDone)
+    return
+  }
   Install-All $true ([bool]$Login)
 }
 
@@ -653,4 +694,4 @@ try {
   if ($script:TempDir -and (Test-Path $script:TempDir)) { Remove-Item $script:TempDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 # Opened from the Start menu shortcut: keep the window until Enter.
-if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost') { Write-Host ''; Read-Host '  Press Enter to close' | Out-Null }
+if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost' -and -not $script:MenuDone) { Write-Host ''; Read-Host '  Press Enter to close' | Out-Null }

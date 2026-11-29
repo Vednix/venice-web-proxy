@@ -46,7 +46,7 @@ import {
 } from './classic.mjs'
 import { debugRaw, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
-import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, loadSession, resetSessionCache, upstreamChat } from './venice.mjs'
+import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat } from './venice.mjs'
 import {
   ImageRequestError,
   agentRequest,
@@ -824,12 +824,22 @@ export function createServer({ apiKey = configApiKey } = {}) {
         const session = await loadSession().catch(() => null)
         // without the key, say only whether it is up: the account is the user's email
         if (!allowed) return json(res, 200, { ok: !!session, auth: 'api key required' })
-        return json(res, 200, {
+        const body = {
           ok: !!session,
           account: session?.email ?? null,
           provider: providerID,
           models: Object.keys(MODELS).length,
-        })
+        }
+        // ?check=venice: ask Clerk whether the login still works (doctor uses it)
+        if (url.searchParams.get('check') === 'venice') {
+          try {
+            const account = await probeAccount()
+            body.venice = { state: 'ok', account: account.email ?? null }
+          } catch (error) {
+            body.venice = accountProblem(error)
+          }
+        }
+        return json(res, 200, body)
       }
 
       if (!allowed) {

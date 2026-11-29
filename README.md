@@ -165,7 +165,7 @@ The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 ## Troubleshooting
 
-- **Nothing works:** run the checks: menu → *Show how to connect, and run the checks* (or `node src/doctor.mjs`).
+- **Something stopped working:** open the menu (Windows: **Venice Web Proxy** in the Start menu; macOS and Linux: run the installer again) and pick *Diagnose a problem*. It checks the connection to Venice (a blocked IP), whether the venice.ai login still works (signed out), whether the proxy is running and the API key, and says what to do for each problem it finds. Without the menu: `node src/doctor.mjs`.
 - **"refresh the cookies" / HTTP 401:** your login expired; menu → *Sign in again*.
 - **"Attention Required!" / HTTP 403:** Cloudflare blocks the connection; see [Is my connection blocked?](#is-my-connection-blocked).
 - **An app shows old models or limits:** update, then (OpenCode on another computer) run the sync there.

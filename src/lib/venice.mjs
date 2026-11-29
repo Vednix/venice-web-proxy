@@ -259,11 +259,28 @@ export async function upstreamChat(body, route = INFERENCE_PATH, signal, files =
   throw new Error('Venice request failed')
 }
 
-/** Small health probe used by `doctor` and `/health`. */
+/**
+ * Asks Clerk whether the stored login is still signed in. Used by
+ * `/health?check=venice` (inside the proxy, so a rotated `__client` lands in
+ * the running process) and by `doctor` when no proxy is running.
+ */
 export async function probeAccount() {
   const session = await loadSession()
   await ensureSessionIdentity(session)
   return { email: session.email, uid: session.uid, sessionId: session.sessionId }
+}
+
+/**
+ * What a failed `probeAccount()` means for the user:
+ * `signed_out` (sign in again), `blocked` (Cloudflare refuses this IP),
+ * `no_session` (never signed in) or `error` (network, Venice down).
+ */
+export function accountProblem(error) {
+  const message = String(error?.message ?? error)
+  if (error?.code === 'ENOENT') return { state: 'no_session', detail: 'not signed in on this computer yet' }
+  if (/cloudflare/i.test(message)) return { state: 'blocked', detail: message }
+  if (error instanceof SignInError || error?.signIn) return { state: 'signed_out', detail: message }
+  return { state: 'error', detail: message }
 }
 
 export { AGENT_IMAGE_PATH, INFERENCE_PATH }

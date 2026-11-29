@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Diagnose a problem.** `doctor` now asks Venice whether the login still
+  works (through the running proxy, `GET /health?check=venice`, or directly
+  when none runs), and ends with what to do for each failed check in plain
+  words: sign in again, a blocked connection, restart the proxy, the API key.
+  Both installer menus call it "Diagnose a problem"; install.sh gains
+  "Restart the proxy". OpenCode not being set up is no longer a failure.
+
+- **Windows menu stays open** until "Quit", an error inside it returns to the
+  menu, and an install without its settings file (a purge, a half-finished
+  uninstall) runs the full installer again. Uninstall retries while Windows
+  still holds the files.
+
 - **Sign in with a browser window.** `login.mjs --window [edge|chrome|brave|chromium]`
   opens a separate window of an installed Chromium browser with a temporary
   profile, waits until the user has signed in to venice.ai, and takes the
