@@ -510,7 +510,7 @@ function Remove-Proxy([bool]$RemoveData) {
   Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
   Write-Host '   Venice Web Proxy is uninstalled.' -ForegroundColor Green
   Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
-  if (-not $RemoveData) { Dim "Your sign-in and settings stay in $ConfigDir: installing again reuses them." }
+  if (-not $RemoveData) { Dim "Your sign-in and settings stay in ${ConfigDir}: installing again reuses them." }
   Dim 'Node.js stays installed (other programs may use it); remove it in Settings > Apps if you like.'
 }
 

@@ -50,3 +50,11 @@ test('both installers download the same repository', () => {
   const repo = /REPO_URL=.*?github\.com\/([\w-]+\/[\w-]+)/.exec(sh)[1]
   assert.match(ps1, new RegExp(`github\\.com/${repo}/archive/`))
 })
+
+test('install.ps1: no "$name:" in a string (PowerShell reads it as a drive-qualified variable)', () => {
+  const bad = code
+    .split('\n')
+    .map((line, index) => ({ line, number: index + 1 }))
+    .filter(({ line }) => /\$[A-Za-z_]\w*:(?![A-Za-z_])/.test(line.replace(/\$(script|env|global|local|using|private):/gi, '')))
+  assert.deepEqual(bad, [], 'write ${name}: instead')
+})
