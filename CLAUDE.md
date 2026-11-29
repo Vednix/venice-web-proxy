@@ -33,6 +33,7 @@ src/lib/cookies.mjs           Chromium cookie decryption (macOS Keychain / Linux
 src/lib/browser-signin.mjs    "sign in with a browser window": temp-profile Chromium window, cookie + UA over DevTools
 src/lib/lenient-json.mjs      structural JSON reader for broken envelopes (pure)
 src/lib/sanitize.mjs          NUL byte scrubbing + lenient JSON control character repair
+src/lib/system-prompt.mjs     VENICE_WEB_SYSTEM_PROMPT(_<MODEL>): a system prompt for requests without one (pure)
 test/emulate.test.mjs         unit tests (node --test)
 test/lenient-json.test.mjs    unit tests for the structural JSON reader
 test/fixtures/real-replies.mjs  real broken model replies (anonymised); every shape must keep parsing
@@ -54,6 +55,7 @@ test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / 
 test/tokens.test.mjs          prompt token estimate: images by pixels not bytes, documents, long text, tool calls
 test/smoke.mjs                end-to-end check against a running proxy
 scripts/stress/               multilingual OpenCode stress tasks with their own verification (not in npm test)
+scripts/check-system-prompt.mjs  asks every model whether it follows a custom system prompt (live, not in npm test)
 docs/MODELS.md                models, measured limits, routes (user-facing)
 docs/IMAGES.md                image generation and editing (user-facing)
 docs/REFERENCE.md             how it works, commands, settings, security, limitations

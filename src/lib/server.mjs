@@ -9,7 +9,7 @@
  * keepalive comment bridges the silent stretches.
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, host, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, port, providerID, reasoningOverride } from './config.mjs'
 import {
   applyFallback,
@@ -64,6 +64,7 @@ import {
   seedsFor,
 } from './imagegen.mjs'
 import { imageModelCatalog } from './image-catalog.mjs'
+import { configuredSystemPrompt, withDefaultSystemPrompt } from './system-prompt.mjs'
 import { STUDIO_IMAGE_PATH, parseStudioOptions, imageSize, studioImageMeta, studioImageRequest, studioSeeds } from './studio.mjs'
 
 const json = (res, status, payload) => {
@@ -706,10 +707,20 @@ function documentTexts(documents) {
 /** Warned once per reason, so a stale OpenCode config does not flood the log. */
 const staleWarned = new Set()
 
+/** Logged once per message, so a missing prompt file does not flood the log. */
+const promptWarned = new Set()
+
 async function handleChat(req, res) {
-  const body = await readJson(req)
+  let body = await readJson(req)
   const requested = body.model
   body.model = resolveModelId(body.model)
+  // VENICE_WEB_SYSTEM_PROMPT(_<MODEL>): only for requests without a system prompt of their own
+  const configured = configuredSystemPrompt([requested, body.model], process.env, (file) => readFileSync(file, 'utf8'))
+  if (configured.error && !promptWarned.has(configured.error)) {
+    promptWarned.add(configured.error)
+    warn(configured.error)
+  }
+  body = withDefaultSystemPrompt(body, configured.prompt)
   const mapping = toVeniceRequest(body, { reasoning: reasoningOverride })
   mapping.route = routeFor(body.model, chatRoute)
   const stale = staleConfigHint(requested, promptTokens(body.messages), mapping.route)

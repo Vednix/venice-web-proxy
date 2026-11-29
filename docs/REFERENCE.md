@@ -75,6 +75,8 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_IMAGE_MODELS` | `all` | image models (generation and editing) listed in `/v1/images/models`: `all`, `none`, or ids |
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
 | `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
+| `VENICE_WEB_SYSTEM_PROMPT` | none | a system prompt for chat requests that bring none of their own (the app's prompt always wins). `\n` in the value is a line break; `@/path/file.txt` reads the prompt from a file at each request |
+| `VENICE_WEB_SYSTEM_PROMPT_<MODEL>` | none | the same for one model, winning over the general one; `<MODEL>` is the id in capitals with every other character as `_`, e.g. `VENICE_WEB_SYSTEM_PROMPT_QWEN3_6_27B` |
 | `VENICE_WEB_JUDGE_TIMEOUT` | `45000` | judge timeout (ms); a late judge keeps the reply |
 | `VENICE_WEB_MIDDLEFACE` | `0.1.1128` | `x-venice-middleface-version` header |
 | `VENICE_WEB_CLERK_VERSION` | pinned | Clerk frontend API version query |

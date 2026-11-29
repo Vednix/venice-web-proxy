@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A system prompt set in the proxy.** `VENICE_WEB_SYSTEM_PROMPT` (every
+  model) and `VENICE_WEB_SYSTEM_PROMPT_<MODEL>` (one model, wins) add a
+  system prompt to chat requests that bring none; the app's own prompt
+  always wins. `\n` stands for a line break, `@file` reads it from a file.
+  `scripts/check-system-prompt.mjs` checks, through a running proxy, which
+  models follow a custom system prompt.
+- **The model chooser looks like the menus**: section headings, numbered
+  options, dimmed hints, `> Choose` prompts and green `[x]` marks.
+
 - **The end of an install stands out.** The last lines are framed like the
   banner, in green ("All done") or yellow (not signed in yet), and name
   where the menu is (Start menu entry, or the `venice-web-proxy` command).

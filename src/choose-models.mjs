@@ -34,6 +34,15 @@ const long = longContextModels(chatRoute)
 const kTokens = (tokens) => (tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : `${Math.round(tokens / 1000)}k`)
 const imageName = (id) => (IMAGE_MODELS[id] ?? EDIT_MODELS[id]).name + (EDIT_MODELS[id] ? ' (editing)' : '')
 
+// the installers' look: section headings, numbered options, dimmed hints,
+// "> Question:" prompts (colours only on a terminal; Windows' console too)
+const tty = process.stdout.isTTY && !process.env.NO_COLOR
+const paint = (code, text) => (tty ? `\x1b[${code}m${text}\x1b[0m` : text)
+const dim = (text) => paint(90, text)
+const section = (title) => console.log(`\n   ${paint(36, title)}`)
+const option = (key, text, hint = '') => console.log(`    ${paint(96, `${key})`)} ${text}${hint ? `  ${dim(hint)}` : ''}`)
+const prompt = (question, hint) => `  ${paint(1, `> ${question}`)}${hint ? ` ${dim(`[${hint}]`)}` : ''}: `
+
 function describe(ids, all, { long: longSet } = {}) {
   const value = selectionValue(ids, all, { long: longSet })
   if (value === 'all') return `all ${all.length}`
@@ -45,30 +54,33 @@ function describe(ids, all, { long: longSet } = {}) {
 function textLine(id, index, chosen) {
   const model = MODELS[id]
   const tags = [`reads ~${kTokens(readsTokens(id, chatRoute))} tokens`, model.vision ? 'images' : null, model.reasoning ? 'reasoning' : null].filter(Boolean).join(', ')
-  return `  ${String(index + 1).padStart(2)}) [${chosen.includes(id) ? 'x' : ' '}] ${id}  ${model.name.replace(/ \(web\)$/, '')} - ${tags}`
+  return `   ${paint(96, `${String(index + 1).padStart(2)})`)} ${mark(chosen.includes(id))} ${id}  ${dim(`${model.name.replace(/ \(web\)$/, '')} - ${tags}`)}`
 }
 
+const mark = (on) => (on ? paint(32, '[x]') : dim('[ ]'))
+
 function imageLine(id, index, chosen) {
-  return `  ${String(index + 1).padStart(2)}) [${chosen.includes(id) ? 'x' : ' '}] ${id}  ${imageName(id)}`
+  return `   ${paint(96, `${String(index + 1).padStart(2)})`)} ${mark(chosen.includes(id))} ${id}  ${dim(imageName(id))}`
 }
 
 function list() {
   const text = visibleTextModels(process.env, chatRoute)
   const images = visibleImageModels(process.env)
-  console.log(`Text models (${describe(text, textIds, { long })}):`)
+  section(`Text models (${describe(text, textIds, { long })})`)
   textIds.forEach((id, i) => console.log(textLine(id, i, text)))
-  console.log(`\nImage models (${describe(images, imageIds)}):`)
+  section(`Image models (${describe(images, imageIds)})`)
   imageIds.forEach((id, i) => console.log(imageLine(id, i, images)))
 }
 
 async function pick(rl, ids, chosen, line) {
   ids.forEach((id, i) => console.log(line(id, i, chosen)))
   for (;;) {
-    const answer = (await rl.question('  > Numbers of the models to show (for example 1,3-5; Enter keeps the marked ones): ')).trim()
+    console.log(dim('  Type the numbers to show, for example 1,3-5. Enter keeps the marked ones.'))
+    const answer = (await rl.question(prompt('Models to show', 'Enter keeps them'))).trim()
     if (!answer) return chosen
     const indexes = parseNumbers(answer, ids.length)
     if (indexes) return indexes.map((i) => ids[i])
-    console.log(`  use numbers from 1 to ${ids.length}, separated by commas, or ranges like 3-5`)
+    console.log(`  ${paint(33, '[!]')}  use numbers from 1 to ${ids.length}, separated by commas, or ranges like 3-5`)
   }
 }
 
@@ -102,24 +114,24 @@ async function ask() {
   try {
     let text = visibleTextModels(process.env, chatRoute)
     let images = visibleImageModels(process.env)
-    console.log('  Hidden models are only left out of the lists your apps see; nothing else changes.')
-    console.log(`\n   Text models (now: ${describe(text, textIds, { long })})`)
-    console.log(`    1) All ${textIds.length} (the default)`)
-    console.log(`    2) Only the ${long.length} that read long prompts (${kTokens(LONG_CONTEXT_TOKENS)}+ tokens): ${long.join(', ')}`)
-    console.log('    3) Choose them one by one')
-    console.log('    0) Back (change nothing)')
-    const textChoice = (await rl.question('  > Choose (Enter keeps it as it is): ')).trim()
+    console.log(dim('  Hidden models are only left out of the lists your apps see; nothing else changes.'))
+    section(`Text models (now: ${describe(text, textIds, { long })})`)
+    option(1, `All ${textIds.length}`, '(the default)')
+    option(2, `Only the ${long.length} that read long prompts`, `(${kTokens(LONG_CONTEXT_TOKENS)}+ tokens: ${long.join(', ')})`)
+    option(3, 'Choose them one by one')
+    option(0, 'Back', '(change nothing)')
+    const textChoice = (await rl.question(prompt('Choose', 'Enter keeps it as it is'))).trim()
     if (textChoice === '0') return null
     if (textChoice === '1') text = textIds
     else if (textChoice === '2') text = long
     else if (textChoice === '3') text = await pick(rl, textIds, text, textLine)
 
-    console.log(`\n   Image models (now: ${describe(images, imageIds)})`)
-    console.log(`    1) All ${imageIds.length} (the default)`)
-    console.log('    2) None')
-    console.log('    3) Choose them one by one')
-    console.log('    0) Back (change nothing)')
-    const imageChoice = (await rl.question('  > Choose (Enter keeps it as it is): ')).trim()
+    section(`Image models (now: ${describe(images, imageIds)})`)
+    option(1, `All ${imageIds.length}`, '(the default)')
+    option(2, 'None')
+    option(3, 'Choose them one by one')
+    option(0, 'Back', '(change nothing)')
+    const imageChoice = (await rl.question(prompt('Choose', 'Enter keeps it as it is'))).trim()
     if (imageChoice === '0') return null
     if (imageChoice === '1') images = imageIds
     else if (imageChoice === '2') images = []
@@ -147,7 +159,7 @@ async function main() {
   } else {
     chosen = await ask()
     if (!chosen) {
-      console.log('nothing changed')
+      console.log(dim('  nothing changed'))
       process.exitCode = BACK
       return
     }
@@ -159,9 +171,9 @@ async function main() {
   // "all" is the default: drop the line instead of writing it
   for (const key of Object.keys(values)) if (values[key] === 'all') values[key] = null
   const file = writeEnvValues(values, envFilePath())
-  console.log(`\ntext models: ${describe(chosen.text, textIds, { long })}; image models: ${describe(chosen.images, imageIds)}`)
-  console.log(`saved in ${file}`)
-  if (!chosen.text.length) console.log('note: with no text model listed, apps show nothing to chat with')
+  console.log(`\n  ${paint(32, '[ok]')} text models: ${describe(chosen.text, textIds, { long })}; image models: ${describe(chosen.images, imageIds)}`)
+  console.log(dim(`  saved in ${file}`))
+  if (!chosen.text.length) console.log(`  ${paint(33, '[!]')}  with no text model listed, apps show nothing to chat with`)
 }
 
 main().catch((error) => {
