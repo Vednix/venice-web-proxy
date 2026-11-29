@@ -1165,7 +1165,7 @@ fi
 
 mkdir -p "$INSTALL_DIR" "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR" 2>/dev/null || true
-for item in src packaging docs package.json README.md CLAUDE.md LICENSE install.sh; do
+for item in src scripts packaging docs package.json README.md CLAUDE.md LICENSE install.sh; do
   [ -e "$SOURCE_DIR/$item" ] || continue
   rm -rf "${INSTALL_DIR:?}/$item"
   cp -R "$SOURCE_DIR/$item" "$INSTALL_DIR/$item"

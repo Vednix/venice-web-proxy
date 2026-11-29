@@ -697,7 +697,7 @@ function Copy-Code([string]$Source) {
   # an uninstall that could not finish leaves this marker for a delayed delete: keep the new install
   $marker = Join-Path $InstallDir '.removing'
   if (Test-Path $marker) { Remove-Item $marker -Force }
-  foreach ($item in @('src', 'packaging', 'docs', 'package.json', 'README.md', 'LICENSE', 'install.ps1', 'install.sh')) {
+  foreach ($item in @('src', 'scripts', 'packaging', 'docs', 'package.json', 'README.md', 'LICENSE', 'install.ps1', 'install.sh')) {
     $from = Join-Path $Source $item
     if (-not (Test-Path $from)) { continue }
     $to = Join-Path $InstallDir $item
