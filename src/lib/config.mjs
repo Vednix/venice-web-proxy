@@ -39,6 +39,14 @@ export function readApiKey(env) {
 /** True for an address only this machine can reach. */
 export const isLoopback = (address) => ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(address) || /^127\./.test(address)
 
+/**
+ * User agent for a session signed in by hand (`login --cookie`) without
+ * `--ua`, and for the Cloudflare preflight before any sign-in: a current
+ * desktop Chrome. Pass the browser's own one when you can.
+ */
+export const defaultUserAgent =
+  process.env.VENICE_WEB_USER_AGENT ?? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+
 /** Venice web backends (undocumented, used by venice.ai itself). */
 export const clerkBase = 'https://clerk.venice.ai'
 export const apiBase = 'https://outerface.venice.ai'

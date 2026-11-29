@@ -17,12 +17,11 @@ import './lib/load-env.mjs'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { apiBase, sessionFile } from './lib/config.mjs'
+import { apiBase, defaultUserAgent, sessionFile } from './lib/config.mjs'
 import { curlTlsArgs, findCurl, parseHead } from './lib/curl.mjs'
 
-/** A desktop Chrome user agent; the signed-in session's own one is used when there is one. */
-export const PROBE_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+/** Before signing in: the default desktop Chrome; after, the session's own user agent. */
+export const PROBE_USER_AGENT = defaultUserAgent
 
 export const PROBE_URL = `${apiBase}/api/inference/chat`
 

@@ -13,7 +13,7 @@ import './lib/load-env.mjs'
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { clerkBase, clerkVersion, sessionFile } from './lib/config.mjs'
+import { clerkBase, clerkVersion, defaultUserAgent, sessionFile } from './lib/config.mjs'
 import { findCookies, clientFromString } from './lib/cookies.mjs'
 import { log, warn } from './lib/log.mjs'
 
@@ -83,7 +83,7 @@ async function main() {
     userAgent ??= found.userAgent
     source = found.source
   }
-  userAgent ??= 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  userAgent ??= defaultUserAgent
 
   if (args.includes('--print')) log(`User-Agent: ${userAgent}`)
 
