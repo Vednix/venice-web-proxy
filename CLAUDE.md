@@ -60,7 +60,7 @@ test/studio.test.mjs          Studio image route: option parsing, request body, 
 test/image-catalog.test.mjs   /v1/images/models: catalogue vs validation, Studio and agent modes, /v1/models contract
 test/images.test.mjs          image input: data URLs, which images are sent, placement, multipart encoding
 test/tool-images.test.mjs     images a tool returned (in the tool message or a user message after it): sent, noted, tool turn kept
-test/refused-image.test.mjs   a request Venice refuses for its newest image (in-stream 422) is sent again without it
+test/refused-image.test.mjs   a request Venice refuses for its newest image (in-stream 400/413/415/422) is sent again without it
 test/classic.test.mjs         classic route: routes per model, request conversion, stream reader, merged runs, limits
 test/files.test.mjs           document input: file parts -> input_file, accepted types, 400s, OpenCode pdf modality
 test/preflight.test.mjs       Cloudflare preflight: verdicts, curl arguments, real curl against a local HTTPS server
