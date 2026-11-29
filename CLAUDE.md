@@ -18,6 +18,7 @@ src/login.mjs                 browser-cookie login CLI
 src/sync.mjs                  writes the OpenCode provider into opencode.json (only the listed models)
 src/choose-models.mjs         which models the apps see: writes VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS into the settings file
 src/doctor.mjs                diagnostics
+src/set-system-prompt.mjs     sets VENICE_WEB_SYSTEM_PROMPT(_<MODEL>) in the settings file (menu: Set a system prompt)
 src/lib/config.mjs            paths, endpoints, tunables (all env-overridable)
 src/lib/models.mjs            free web model catalogue
 src/lib/model-filter.mjs      VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS: which models /v1/models, /v1/images/models and the sync list (pure)

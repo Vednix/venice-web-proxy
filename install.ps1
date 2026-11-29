@@ -841,7 +841,7 @@ function Show-Menu {
   if (-not $script:UpdateState) { $script:UpdateState = Get-UpdateState }
   switch ($script:UpdateState) {
     'current' { Row 'Version' 'up to date' 'Green' }
-    'available' { Row 'Version' '[?] a new version is available: pick 9 to update' 'Yellow' }
+    'available' { Row 'Version' '[?] a new version is available: pick 10 to update' 'Yellow' }
     'norecord' { Row 'Version' 'unknown (update once and the menu tells you when a new version is out)' 'DarkGray' }
     default { Row 'Version' 'could not check for updates (no answer from GitHub)' 'DarkGray' }
   }
@@ -852,15 +852,16 @@ function Show-Menu {
   Section 'Settings'
   Option '4' 'Change who can use it' '(this computer / other devices, port, API key)'
   Option '5' 'Choose which models your apps see' '(all, long-context only, or one by one)'
-  if ($autostart) { Option '6' 'Stop starting it when I sign in to Windows' } else { Option '6' 'Start it automatically when I sign in to Windows' }
+  Option '6' 'Set a system prompt' '(for apps that send none; every model or one by one)'
+  if ($autostart) { Option '7' 'Stop starting it when I sign in to Windows' } else { Option '7' 'Start it automatically when I sign in to Windows' }
   Section 'Problems'
-  Option '7' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '8' 'Show the end of the log'
+  Option '8' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
+  Option '9' 'Show the end of the log'
   Section 'Maintenance'
   if ($script:UpdateState -eq 'available') {
-    Write-Host '    9) ' -ForegroundColor Yellow -NoNewline; Write-Host 'Update to the latest version  [?] a new version is available' -ForegroundColor Yellow
-  } else { Option '9' 'Update to the latest version' '(keeps the sign-in and the settings)' }
-  Option '10' 'Uninstall'
+    Write-Host '    10) ' -ForegroundColor Yellow -NoNewline; Write-Host 'Update to the latest version  [?] a new version is available' -ForegroundColor Yellow
+  } else { Option '10' 'Update to the latest version' '(keeps the sign-in and the settings)' }
+  Option '11' 'Uninstall'
   Write-Host ''
   Option '0' 'Quit'
   $script:SkipPause = $false
@@ -891,13 +892,23 @@ function Show-Menu {
       if ($chooser.ExitCode -eq 0) { Invoke-Sync; Restart-Proxy } elseif ($chooser.ExitCode -eq 3) { $script:SkipPause = $true }
     }
     '6' {
+      Write-Host ''
+      $setterPath = Join-Path $InstallDir 'src\set-system-prompt.mjs'
+      if (-not (Test-Path $setterPath)) { Warn 'this needs the latest version: pick "Update to the latest version" first' }
+      else {
+        $setter = Start-Process -FilePath $script:NodeExe -ArgumentList @("`"$setterPath`"") -NoNewWindow -Wait -PassThru
+        # 0: saved; 3: "Back", nothing changed
+        if ($setter.ExitCode -eq 0) { Restart-Proxy } elseif ($setter.ExitCode -eq 3) { $script:SkipPause = $true }
+      }
+    }
+    '7' {
       if ($autostart) { Disable-Autostart; Ok 'it no longer starts when you sign in to Windows (it keeps running until you stop it or sign out)' }
       else { Register-Autostart; Ok 'it starts automatically when you sign in to Windows' }
     }
-    '7' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
-    '8' { Show-Log }
-    '9' { Install-All $false $false; $script:UpdateState = $null }
-    '10' {
+    '8' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '9' { Show-Log }
+    '10' { Install-All $false $false; $script:UpdateState = $null }
+    '11' {
       $removeData = Confirm-Uninstall
       if ($null -ne $removeData) {
         Remove-Proxy $removeData

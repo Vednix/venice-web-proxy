@@ -998,7 +998,7 @@ menu_status() {
   if autostart_on; then row "At boot" "${C_GREEN}starts automatically${C_OFF}"; else row "At boot" "${C_YELLOW}does not start${C_OFF}"; fi
   case "$UPDATE_STATE" in
     current) row Version "${C_GREEN}up to date${C_OFF}" ;;
-    available) row Version "${C_YELLOW}[?] a new version is available: pick 9 to update${C_OFF}" ;;
+    available) row Version "${C_YELLOW}[?] a new version is available: pick 10 to update${C_OFF}" ;;
     norecord) row Version "${C_DIM}unknown (update once and the menu tells you when a new version is out)${C_OFF}" ;;
     *) row Version "${C_DIM}could not check for updates (no answer from GitHub)${C_OFF}" ;;
   esac
@@ -1056,19 +1056,20 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     say "    2) Start, restart or stop the proxy"
     say "    3) Sign in again"
     section "Settings"
-    say "    4) Change who can use it (this computer / other devices, port, API key)"
-    say "    5) Choose which models your apps see (all, long-context only, or one by one)"
-    if autostart_on; then say "    6) Stop starting it at boot"; else say "    6) Start it automatically at boot"; fi
+    say "    4) Change who can use it ${C_DIM}(this computer / other devices, port, API key)${C_OFF}"
+    say "    5) Choose which models your apps see ${C_DIM}(all, long-context only, or one by one)${C_OFF}"
+    say "    6) Set a system prompt ${C_DIM}(for apps that send none; every model or one by one)${C_OFF}"
+    if autostart_on; then say "    7) Stop starting it at boot"; else say "    7) Start it automatically at boot"; fi
     section "Problems"
-    say "    7) Diagnose a problem (signed out, blocked connection, not running...)"
-    say "    8) Show the end of the log"
+    say "    8) Diagnose a problem ${C_DIM}(signed out, blocked connection, not running...)${C_OFF}"
+    say "    9) Show the end of the log"
     section "Maintenance"
     if [ "$UPDATE_STATE" = available ]; then
-      printf '    %s9) Update to the latest version  [?] a new version is available%s\n' "$C_YELLOW" "$C_OFF"
+      printf '   %s10) Update to the latest version  [?] a new version is available%s\n' "$C_YELLOW" "$C_OFF"
     else
-      say "    9) Update to the latest version (keeps the sign-in and the settings)"
+      say "   10) Update to the latest version ${C_DIM}(keeps the sign-in and the settings)${C_OFF}"
     fi
-    say "   10) Uninstall"
+    say "   11) Uninstall"
     say ""
     say "    0) Quit"
     ask "Choose [1]: " 1
@@ -1094,17 +1095,23 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
            restart_checked
            if [ -f "$CONFIG_FILE" ]; then node "$INSTALL_DIR/src/sync.mjs" --config "$CONFIG_FILE" || true; fi
          elif [ "$code" = 3 ]; then continue; fi ;;
-      6) if autostart_on; then
+      6) if [ ! -f "$INSTALL_DIR/src/set-system-prompt.mjs" ]; then warn "this needs the latest version: pick \"Update to the latest version\" first"
+         else
+           set +e; node "$INSTALL_DIR/src/set-system-prompt.mjs" </dev/tty; code=$?; set -e
+           # 0: saved; 3: "Back", nothing changed
+           if [ "$code" = 0 ]; then restart_checked; elif [ "$code" = 3 ]; then continue; fi
+         fi ;;
+      7) if autostart_on; then
            set_autostart 0 && ok "it no longer starts at boot (it keeps running until you stop it or the computer restarts)"
          else
            set_autostart 1 && ok "it starts automatically at boot"
          fi ;;
-      7) run_doctor || true; show_details ;;
-      8) show_logs || true ;;
-      9) MODE=update
+      8) run_doctor || true; show_details ;;
+      9) show_logs || true ;;
+      10) MODE=update
          step 1/6 "Node.js and curl"; ok "Node.js $NODE_MAJOR, curl"
          break ;;
-      10) if yesno "Remove the proxy? [y/N] " n; then
+      11) if yesno "Remove the proxy? [y/N] " n; then
            if yesno "Also delete the session, settings and log? [y/N] " n; then PURGE=1; fi
            uninstall
            exit 0

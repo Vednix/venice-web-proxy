@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Set a system prompt from the menu.** Both menus gain *Set a system
+  prompt* (Settings, option 6): for every model or one model, or remove
+  one; `src/set-system-prompt.mjs` (`venice-web-system-prompt`) does it
+  and also takes `--all` / `--model` / `--remove` / `--list`. The options
+  after it moved down by one (update is 10, uninstall 11).
+- **README: macOS is supported but not tested yet.**
+
 - **A system prompt set in the proxy.** `VENICE_WEB_SYSTEM_PROMPT` (every
   model) and `VENICE_WEB_SYSTEM_PROMPT_<MODEL>` (one model, wins) add a
   system prompt to chat requests that bring none; the app's own prompt

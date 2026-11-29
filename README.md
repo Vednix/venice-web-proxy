@@ -39,9 +39,11 @@ No administrator rights are needed (only Windows' own approval to install Node.j
 5. starts the proxy in the background, and asks whether it should start by itself every time you sign in to Windows (a shortcut in your Startup folder; you can turn it off later in the menu);
 6. shows the address and key to put into your apps.
 
-Later, open **Venice Web Proxy** from the Start menu to update, sign in again, change settings, start or stop the proxy, turn starting with Windows on or off, see the log or uninstall.
+Later, open **Venice Web Proxy** from the Start menu to update, sign in again, change settings, choose models, set a system prompt, start or stop the proxy, turn starting with Windows on or off, see the log or uninstall.
 
 ### macOS and Linux
+
+> **macOS has not been tested yet.** The installer supports it (launchd service, Keychain cookie reading, the same menu), and everything it does was tested on Windows 11 and Linux, but no one has run it on a Mac so far. If you try it, please [open an issue](https://github.com/Vednix/venice-web-proxy/issues) with how it went.
 
 Open a terminal and run:
 

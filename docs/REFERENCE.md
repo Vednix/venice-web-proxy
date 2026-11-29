@@ -38,6 +38,7 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
 | `node src/login.mjs --window [edge\|chrome\|brave\|chromium]` | open a separate browser window with a temporary profile, sign in there; cookie and user agent are taken from it (any OS with a desktop; `VENICE_WEB_BROWSER` names another Chromium browser) |
 | `node src/login.mjs --list-browsers` | the browsers `--window` can use, as JSON |
+| `node src/set-system-prompt.mjs` | the system prompt for apps that send none (asks; or `--all "text"`, `--model ID "text"`, `--model ID --remove`, `--list`); writes `VENICE_WEB_SYSTEM_PROMPT` / `VENICE_WEB_SYSTEM_PROMPT_<MODEL>`. Restart the proxy afterwards (the installer menus do) |
 | `node src/choose-models.mjs` | choose which models the apps see (asks; or `--text all\|long\|none\|ids`, `--images all\|none\|ids`, `--list`); writes `VENICE_WEB_MODELS` / `VENICE_WEB_IMAGE_MODELS` into the settings file. Restart the proxy and sync afterwards (the installer menus do) |
 | `node src/sync.mjs` | add/update the OpenCode provider (only the listed models; for a proxy on another machine, the ones it lists) |
 | `node src/sync.mjs --default` | also set `model` and `small_model` |
