@@ -9,9 +9,10 @@
  * whether the inference route answers at all (src/lib/curl.mjs, docs/PROTOCOL.md
  * §1). Datacenter IPs are the usual suspects. This sends one empty POST, with no
  * cookie and no account data, exactly the way the proxy's curl transport does:
- * a JSON answer (normally 400 or 401) means the route is reachable, a 403 HTML
- * page or a `cf-mitigated` header means Cloudflare blocks this machine. It needs
- * no session, so the installer runs it before anyone signs in.
+ * a JSON answer (400, 401, or 403 as seen from Windows: the API itself refusing
+ * the empty request) means the route is reachable, a 403 HTML page or a
+ * `cf-mitigated` header means Cloudflare blocks this machine. It needs no
+ * session, so the installer runs it before anyone signs in.
  */
 import './lib/load-env.mjs'
 import { spawn } from 'node:child_process'

@@ -341,7 +341,8 @@ function Show-Details {
   Say "Log:      $LogFile"
   Say 'Manage:   Start menu > Venice Web Proxy (or run this installer again)'
   if ($keyValue -and $Interactive) {
-    if (AskYesNo 'Copy the API key to the clipboard?' $false) { Set-Clipboard -Value $keyValue; Say 'copied' }
+    if (AskYesNo 'Copy the API key to the clipboard?' $true) { Set-Clipboard -Value $keyValue; Say 'API key copied: paste it into your app (Ctrl+V)' }
+    else { Say 'not copied' }
   }
 }
 

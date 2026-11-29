@@ -16,6 +16,8 @@ const headers = (entries) => new Headers(entries)
 test('classifyProbe: JSON is reachable, a 403 page or cf-mitigated is blocked', () => {
   assert.equal(classifyProbe(400, headers({ 'content-type': 'application/json; charset=utf-8' })).verdict, 'ok')
   assert.equal(classifyProbe(401, headers({ 'content-type': 'application/json' })).verdict, 'ok')
+  // what a Windows machine got on 2026-11-29: the API's own refusal, not Cloudflare's
+  assert.equal(classifyProbe(403, headers({ 'content-type': 'application/json' })).verdict, 'ok')
   assert.equal(classifyProbe(403, headers({ 'content-type': 'text/html; charset=UTF-8' })).verdict, 'blocked')
   assert.equal(classifyProbe(403, headers({ 'content-type': 'text/html', 'cf-mitigated': 'challenge' })).verdict, 'blocked')
   assert.match(classifyProbe(503, headers({ 'cf-mitigated': 'challenge' })).reason, /challenge \(HTTP 503\)/)

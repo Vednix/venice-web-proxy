@@ -146,7 +146,7 @@ curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.
   https://outerface.venice.ai/api/inference/chat | grep -iE '^HTTP/|^cf-mitigated|^content-type'
 ```
 
-`content-type: application/json` (with HTTP 400 or 401) means you get through. HTTP 403 with `text/html`, or a `cf-mitigated` line, means Cloudflare blocks that connection, and the proxy cannot work from it.
+`content-type: application/json` (with HTTP 400, 401 or 403) means you get through. HTTP 403 with `text/html`, or a `cf-mitigated` line, means Cloudflare blocks that connection, and the proxy cannot work from it.
 
 ## Good to know
 
