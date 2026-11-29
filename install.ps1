@@ -57,6 +57,7 @@ $DefaultModel = 'deepseek-v4-1-flash-uncensored'
 $Interactive = -not $Yes
 $script:MenuDone = $false
 $script:Quit = $false
+$script:CloseText = 'Press Enter to close'
 
 # ------------------------------------------------------------------ look and feel
 
@@ -703,6 +704,7 @@ function Show-Menu {
       $removeData = Confirm-Uninstall
       if ($null -ne $removeData) {
         Remove-Proxy $removeData
+        $script:CloseText = 'Uninstalled. Press Enter to close'
         $script:MenuDone = $true
         return
       }
@@ -714,8 +716,21 @@ function Show-Menu {
   Read-Host '  Press Enter to go back to the menu' | Out-Null
 }
 
+# Windows retries a refused connection for about a second; a quick TCP check
+# first keeps the menu from pausing while the proxy is not running.
+function Test-PortOpen([string]$Address, [int]$PortNumber) {
+  $client = New-Object Net.Sockets.TcpClient
+  try {
+    $attempt = $client.BeginConnect($Address, $PortNumber, $null, $null)
+    if (-not $attempt.AsyncWaitHandle.WaitOne(300)) { return $false }
+    $client.EndConnect($attempt)
+    return $true
+  } catch { return $false } finally { $client.Close() }
+}
+
 function Wait-ProxyOnce {
   $portValue = Get-Setting 'VENICE_WEB_PORT'; if (-not $portValue) { $portValue = '3456' }
+  if (-not (Test-PortOpen '127.0.0.1' ([int]$portValue))) { return $false }
   try { return ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://127.0.0.1:$portValue/health").StatusCode -eq 200) } catch { return $false }
 }
 
@@ -754,4 +769,4 @@ try {
   if ($script:TempDir -and (Test-Path $script:TempDir)) { Remove-Item $script:TempDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 # Opened from the Start menu shortcut: keep the window until Enter.
-if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost' -and -not $script:Quit) { Write-Host ''; Read-Host '  Press Enter to close' | Out-Null }
+if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost' -and -not $script:Quit) { Write-Host ''; Read-Host "  $script:CloseText" | Out-Null }
