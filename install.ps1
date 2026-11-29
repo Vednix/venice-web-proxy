@@ -479,7 +479,7 @@ function Show-Details {
   }
   Write-Host '   API key   ' -ForegroundColor DarkGray -NoNewline
   if ($keyValue) { Write-Host $keyValue -ForegroundColor White } else { Write-Host 'none needed (type anything if the app insists)' -ForegroundColor White }
-  Write-Host '   Model     ' -ForegroundColor DarkGray -NoNewline; Write-Host "$DefaultModel" -ForegroundColor White -NoNewline; Write-Host '   (all: <base URL>/models)' -ForegroundColor DarkGray
+  Write-Host '   Models    ' -ForegroundColor DarkGray -NoNewline; Write-Host 'pick any in your app' -ForegroundColor White -NoNewline; Write-Host "   (a good start: $DefaultModel)" -ForegroundColor DarkGray
   Write-Host '   Account   ' -ForegroundColor DarkGray -NoNewline
   if ($account) { Write-Host $account -ForegroundColor White } else { Write-Host 'not signed in yet' -ForegroundColor Yellow }
   Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
