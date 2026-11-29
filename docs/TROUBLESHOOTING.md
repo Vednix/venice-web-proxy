@@ -13,10 +13,12 @@ tail -40 ~/.config/venice-web-proxy/proxy.log
 
 ```
 2026-01-01T00:00:00.000Z -> deepseek-v4-1-flash-uncensored • 4 msgs • 11 tools [edit,glob,…] • stream=true
-2026-01-01T00:00:02.000Z   <- tools: read({"path":"a.txt"})
+2026-01-01T00:00:02.000Z   <- tools: read(18 characters)
 ```
 
-**Still stuck?** Open an [issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose) with the diagnosis report: in the menu, *Diagnose a problem*, then answer **y** to "Make a report" (or `node src/doctor.mjs --report-only`). It lists the versions, system, curl, settings (private values only as "set"), every check and the last 40 log lines, with e-mail, IP addresses, keys, cookies, home folder and user name replaced, and is saved as `issue-report.md` in the settings folder. The log part can show the first words of your prompts, so read it before posting.
+The log keeps no conversation text by default: tool arguments, answers and image prompts show only their length. To see what the model actually wrote while you look into a problem, pick *Show the end of the log* in the menu, then *Save conversation text too* (or add `VENICE_WEB_LOG_CONTENT=1` to the settings file and restart). Lines then read `<- tools: read({"path":"a.txt"})`. Turn it off again afterwards; the same menu clears the log.
+
+**Still stuck?** Open an [issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose) with the diagnosis report: in the menu, *Diagnose a problem*, then answer **y** to "Make a report" (or `node src/doctor.mjs --report-only`). It lists the versions, system, curl, settings (private values only as "set"), every check and the last 40 log lines, with e-mail, IP addresses, keys, cookies, home folder and user name replaced, and is saved as `issue-report.md` in the settings folder. Conversation text in log lines (tool arguments, answers, prompts) is replaced too, but read it before posting.
 
 ---
 
@@ -24,8 +26,8 @@ tail -40 ~/.config/venice-web-proxy/proxy.log
 
 Symptom: the model says things like *"the tools are not available / Tool not found"* although OpenCode listed them.
 
-1. Look at the log: `<- no tools • text: …` means the model ignored the envelope.
-2. `VENICE_WEB_DEBUG=1` + restart, then read `~/.config/venice-web-proxy/debug.log` - it contains every raw model reply and whether it parsed.
+1. Look at the log: `<- no tools • text: …` means the model ignored the envelope (with `VENICE_WEB_LOG_CONTENT=1` the line shows the start of that text).
+2. `VENICE_WEB_DEBUG=1` + restart, then read `~/.config/venice-web-proxy/debug.log` - it contains every raw model reply and whether it parsed. It is your conversation in full: remove the setting and delete the file (menu: *Show the end of the log* → *Clear the log*) when you are done.
 3. If the raw text *is* an envelope and still does not parse, you found a parser bug: the envelope scanner lives in `src/lib/emulate.mjs` (`extractEnvelopes`), with tests in `test/emulate.test.mjs`.
 4. If the raw text is prose, the model is not following the contract: switch models (`venice-web/qwen-3-8-27b` and `venice-web/zai-org-glm-5.2` are the most obedient in testing) or tighten `TOOL_PROMPT`.
 

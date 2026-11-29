@@ -5,7 +5,7 @@
 import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 import { format } from 'node:util'
-import { configDir, debug } from './config.mjs'
+import { configDir, debug, logContent } from './config.mjs'
 
 const stamp = () => new Date().toISOString()
 
@@ -51,3 +51,22 @@ export function debugRaw(label, text) {
 }
 
 export const preview = (value, length = 140) => JSON.stringify(String(value ?? '').slice(0, length))
+
+/**
+ * What a log line says about something a person or a model wrote: its start
+ * when VENICE_WEB_LOG_CONTENT is on, otherwise only its length. Use this, not
+ * `preview()`, for answers, tool arguments, prompts and the judge's reason.
+ */
+export const excerpt = (value, length = 140, show = logContent) => {
+  const text = String(value ?? '')
+  return show ? preview(text, length) : `[${text.length} characters]`
+}
+
+/**
+ * Whether log text holds conversation text the way older versions (or
+ * VENICE_WEB_LOG_CONTENT=1) wrote it: tool arguments, an answer's start, the
+ * judge's reason, an image prompt.
+ */
+export function hasConversationText(text) {
+  return /<- tools: .*\((?!\d+ characters\))|• text: "|~ judge: \w+ \(|~ judge: unreadable verdict "|-> (?:image|edit) .*• (?:prompt )?"/.test(String(text ?? ''))
+}

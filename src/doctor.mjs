@@ -253,7 +253,7 @@ function writeReport(curl) {
   }
   print()
   print(`  ${paint(36, 'Report for a GitHub issue')} ${paint(2, `(also saved in ${file})`)}`)
-  print(`  ${paint(2, 'Read it (the log can show the first words of your prompts), then paste it into a new issue:')}`)
+  print(`  ${paint(2, 'Read it once, then paste it into a new issue:')}`)
   print(`  ${paint(2, 'https://github.com/Vednix/venice-web-proxy/issues/new/choose')}`)
   print()
   for (const line of report.split('\n')) print(`    ${line}`)

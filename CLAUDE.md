@@ -20,6 +20,7 @@ src/choose-models.mjs         which models the apps see: writes VENICE_WEB_MODEL
 src/mcp-images.mjs            image tools as an MCP server (stdio) for OpenCode/Codex; registered by sync.mjs
 src/doctor.mjs                diagnostics
 src/set-system-prompt.mjs     sets VENICE_WEB_SYSTEM_PROMPT(_<MODEL>) in the settings file (menu: Set a system prompt)
+src/log-settings.mjs          VENICE_WEB_LOG_CONTENT on/off and clearing the log (menu: Show the end of the log)
 src/lib/config.mjs            paths, endpoints, tunables (all env-overridable)
 src/lib/models.mjs            free web model catalogue
 src/lib/model-filter.mjs      VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS: which models /v1/models, /v1/images/models and the sync list (pure)
@@ -68,6 +69,7 @@ test/server-loop.test.mjs     Venice tool-loop detection in collectStream (fake 
 test/sync.test.mjs            OpenCode config drift, stale-config hints, sync output, base URL and API key
 test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / x-api-key, /health without the account
 test/tokens.test.mjs          prompt token estimate: images by pixels not bytes, documents, long text, tool calls
+test/log.test.mjs             log lines keep no conversation text unless VENICE_WEB_LOG_CONTENT is on
 test/smoke.mjs                end-to-end check against a running proxy
 scripts/stress/               multilingual OpenCode stress tasks with their own verification (not in npm test)
 scripts/check-system-prompt.mjs  asks every model whether it follows a custom system prompt (live, not in npm test)
@@ -102,6 +104,7 @@ VENICE_WEB_DUMP=/tmp/req.json node src/proxy.mjs
 5. **Node 22+**, ESM, no build step, no TypeScript.
 6. Session file stays mode `600`; never commit it.
 7. `src/lib/emulate.mjs` stays pure (no I/O) so it is unit-testable.
+8. **No conversation text in the log by default.** Anything a person or a model wrote (answers, tool arguments, prompts, the judge's reason, file names) goes into a log line through `excerpt()` or behind `logContent`, never raw or through `preview()`. `VENICE_WEB_LOG_CONTENT=1` turns quotes on.
 
 ## Gotchas that cost real debugging time
 

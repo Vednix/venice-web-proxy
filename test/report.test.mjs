@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { buildReport, hostKind, redact } from '../src/lib/report.mjs'
+import { buildReport, hideConversationText, hostKind, redact } from '../src/lib/report.mjs'
 
 test('redact takes out e-mails, IPs, keys, tokens, cookies, the home folder and the user name', () => {
   const key = `vw-${randomUUID().replace(/-/g, '')}`
@@ -65,4 +65,30 @@ test('buildReport: versions, settings without private values, checks, notes, log
   for (const secret of [key, 'secret prompt', 'bob@example.org', '203.0.113.9', '/home/bob', 'HOME']) assert.ok(!report.includes(secret), `${secret} leaked`)
   assert.equal(hostKind('127.0.0.1'), 'this computer only (loopback)')
   assert.equal(hostKind('192.168.1.5'), 'one network address')
+})
+
+test('hideConversationText: the report never quotes what was written, whatever wrote the log', () => {
+  const cases = [
+    ['   <- tools: exec({"input":"const ws = \'Z:/Projects/Mod\';")', '   <- tools: [conversation text hidden]'],
+    ['   <- tools: read({"path":"a.txt"}) | exec({})', '   <- tools: [conversation text hidden]'],
+    ['   <- no tools • status done • text: "Created the skill (see C:/x)"', '   <- no tools • status done • text: [conversation text hidden]'],
+    ['   ~ judge: finished ("The skill was created (and validated)")', '   ~ judge: finished'],
+    ['   ~ judge: unreadable verdict "maybe", keeping the reply', '   ~ judge: unreadable verdict [conversation text hidden], keeping the reply'],
+    ['-> image z-image-turbo • n=1 • 1024x1024 • seed 7 • "a red fox"', '-> image z-image-turbo • n=1 • 1024x1024 • seed 7 • prompt [conversation text hidden]'],
+    ['-> edit qwen-edit • n=1 • 1 reference(s) • prompt "make it blue"', '-> edit qwen-edit • n=1 • 1 reference(s) • prompt [conversation text hidden]'],
+    ['   ~ no text extracted from secret-plan.pdf, notes.docx', '   ~ no text extracted from [file names hidden]'],
+  ]
+  for (const [line, expected] of cases) assert.equal(hideConversationText(line), expected)
+  const kept = [
+    '   <- tools: exec(52 characters) | view_image(18 characters)',
+    '   <- no tools • status done • text: [532 characters]',
+    '   ~ judge: finished',
+    '-> image z-image-turbo • n=1 • 1024x1024 • seed 7 • prompt [9 characters]',
+    '   ~ no text extracted from 2 attached file(s)',
+    '-> deepseek-v4-1-flash-classic (classic) • 644 msgs • 7 tools [exec,wait] • stream=true',
+    '   ~ invalid tool call (exec: missing required argument "input"), retrying...',
+  ]
+  for (const line of kept) assert.equal(hideConversationText(line), line)
+  const report = buildReport({ log: ['   <- no tools • text: "my private note"'] })
+  assert.ok(!report.includes('my private note'))
 })

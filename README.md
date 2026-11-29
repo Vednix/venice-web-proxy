@@ -176,7 +176,7 @@ Everything goes into your own user folders: no administrator rights are needed (
 | Runs in the background through | a shortcut in your Startup folder, only if you said yes | `~/Library/LaunchAgents/venice-web-proxy.plist` | `~/.config/systemd/user/venice-web-proxy.service` |
 | Menu | Start menu entry "Venice Web Proxy" | the command `venice-web-proxy` (`~/.local/bin`) | the command `venice-web-proxy` (`~/.local/bin`, or `/usr/local/bin` for root) |
 
-The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linux only your user can read it), `env` (address, port, API key, model choices) and `proxy.log`.
+The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linux only your user can read it), `env` (address, port, API key, model choices) and `proxy.log`. The log keeps no conversation text unless you turn it on in the menu (*Show the end of the log*), where you can also clear it.
 
 **What it changes elsewhere**
 

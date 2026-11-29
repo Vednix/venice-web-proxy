@@ -25,6 +25,7 @@
     "venice-web-preflight": "./src/preflight.mjs",
     "venice-web-models": "./src/choose-models.mjs",
     "venice-web-system-prompt": "./src/set-system-prompt.mjs",
+    "venice-web-log": "./src/log-settings.mjs",
     "venice-web-mcp-images": "./src/mcp-images.mjs"
   },
   "files": [

@@ -10,7 +10,7 @@ body:
         - **Windows:** Start menu > *Venice Web Proxy* > *Diagnose a problem*, answer **y** to "Make a report". It is copied for you; paste it below.
         - **macOS / Linux:** run `venice-web-proxy`, pick *Diagnose a problem* and answer **y** (or run `node ~/.local/share/venice-web-proxy/src/doctor.mjs --report-only`).
 
-        The report leaves out your e-mail, IP addresses, keys, cookies, home folder and user name. Read it once anyway: the log part can show the first words of your prompts. **Never paste your venice.ai cookie or `session.json`.**
+        The report leaves out your e-mail, IP addresses, keys, cookies, home folder, user name and the conversation text in log lines. Read it once anyway. **Never paste your venice.ai cookie or `session.json`.**
   - type: textarea
     id: what
     attributes:

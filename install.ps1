@@ -887,7 +887,7 @@ function Show-Menu {
   if ($autostart) { Option '7' 'Stop starting it when I sign in to Windows' } else { Option '7' 'Start it automatically when I sign in to Windows' }
   Section 'Problems'
   Option '8' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '9' 'Show the end of the log'
+  Option '9' 'Show the end of the log' '(and clear it, or choose what it keeps)'
   Section 'Maintenance'
   if ($script:UpdateState -eq 'available') {
     Write-Host '    10) ' -ForegroundColor Cyan -NoNewline; Write-Host 'Update to the latest version  ' -NoNewline
@@ -949,7 +949,15 @@ function Show-Menu {
         }
       }
     }
-    '9' { Show-Log }
+    '9' {
+      Show-Log
+      $logSettings = Join-Path $InstallDir 'src\log-settings.mjs'
+      if (Test-Path $logSettings) {
+        $logSetter = Start-Process -FilePath $script:NodeExe -ArgumentList @("`"$logSettings`"", '--log-file', "`"$LogFile`"") -NoNewWindow -Wait -PassThru
+        # 0: setting changed; 3: "Back" or cleared, no restart needed
+        if ($logSetter.ExitCode -eq 0) { Restart-Proxy } elseif ($logSetter.ExitCode -eq 3) { $script:SkipPause = $true }
+      }
+    }
     '10' { Install-All $false $false; $script:UpdateState = $null }
     '11' {
       $removeData = Confirm-Uninstall

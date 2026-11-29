@@ -4,7 +4,7 @@
  * everything private taken out. Pure: the caller gathers the facts.
  */
 
-const SETTINGS_SHOWN = ['VENICE_WEB_PORT', 'VENICE_WEB_CHAT_ROUTE', 'VENICE_WEB_IMAGE_ROUTE', 'VENICE_WEB_TRANSPORT', 'VENICE_WEB_CURL_TLS_ARGS', 'VENICE_WEB_MODELS', 'VENICE_WEB_IMAGE_MODELS', 'VENICE_WEB_REASONING', 'VENICE_WEB_DEBUG', 'VENICE_WEB_IMAGE_KEEP_REFUSED', 'VENICE_WEB_MCP']
+const SETTINGS_SHOWN = ['VENICE_WEB_PORT', 'VENICE_WEB_CHAT_ROUTE', 'VENICE_WEB_IMAGE_ROUTE', 'VENICE_WEB_TRANSPORT', 'VENICE_WEB_CURL_TLS_ARGS', 'VENICE_WEB_MODELS', 'VENICE_WEB_IMAGE_MODELS', 'VENICE_WEB_REASONING', 'VENICE_WEB_DEBUG', 'VENICE_WEB_LOG_CONTENT', 'VENICE_WEB_IMAGE_KEEP_REFUSED', 'VENICE_WEB_MCP']
 // only whether they are set: their values are private or long
 const SETTINGS_SET = ['VENICE_WEB_API_KEY', 'VENICE_WEB_API_KEY_FILE', 'VENICE_WEB_SYSTEM_PROMPT', 'VENICE_WEB_USER_AGENT', 'VENICE_WEB_CONFIG_DIR', 'VENICE_WEB_SESSION']
 
@@ -15,6 +15,21 @@ const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * than loopback / any, API keys and tokens, cookies, the home folder and the
  * user name. `home` and `user` are this machine's.
  */
+/**
+ * A log line without what a person or a model wrote, for a public report:
+ * lines written with VENICE_WEB_LOG_CONTENT=1, or by versions before it,
+ * quote tool arguments, answers, the judge's reason and image prompts.
+ */
+export function hideConversationText(line) {
+  return String(line)
+    .replace(/(<- tools: )(?!(?:[\w.-]+\(\d+ characters\)(?: \| |$))+$).*$/, '$1[conversation text hidden]')
+    .replace(/(• text: )".*$/, '$1[conversation text hidden]')
+    .replace(/(~ judge: \w+) \(.*$/, '$1')
+    .replace(/(~ judge: unreadable verdict )".*?(, keeping the reply)?$/, '$1[conversation text hidden]$2')
+    .replace(/(-> (?:image|edit) .*• )(?:prompt )?".*$/, '$1prompt [conversation text hidden]')
+    .replace(/(no text extracted from )(?!\d+ attached file\(s\)$).*$/, '$1[file names hidden]')
+}
+
 export function redact(text, { home = '', user = '' } = {}) {
   let out = String(text)
   out = out.replace(/(__client|__session|cf_clearance|__cf_bm)=[^;\s"']+/g, '$1=<secret>')
@@ -72,10 +87,10 @@ export function buildReport(facts, private_ = {}) {
     `**End of the log** (${(facts.log ?? []).length} lines)`,
     '',
     '```',
-    ...(facts.log?.length ? facts.log : ['(no log)']),
+    ...(facts.log?.length ? facts.log.map(hideConversationText) : ['(no log)']),
     '```',
     '',
-    'Private data (e-mail, IP addresses, keys, cookies, home folder, user name) was replaced before this was written. The log can show the first words of your prompts: read it once before posting.',
+    'Private data (e-mail, IP addresses, keys, cookies, home folder, user name) and the conversation text in log lines were replaced before this was written. Read it once anyway before posting.',
   ]
   return redact(lines.join('\n'), private_)
 }

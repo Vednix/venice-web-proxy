@@ -39,6 +39,7 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
 | `node src/login.mjs --window [edge\|chrome\|brave\|chromium]` | open a separate browser window with a temporary profile, sign in there; cookie and user agent are taken from it (any OS with a desktop; `VENICE_WEB_BROWSER` names another Chromium browser) |
 | `node src/login.mjs --list-browsers` | the browsers `--window` can use, as JSON |
+| `node src/log-settings.mjs` | what the log keeps, and clearing it (asks; or `--status`, `--on`, `--off`, `--clear`); writes `VENICE_WEB_LOG_CONTENT`. Restart the proxy after `--on`/`--off` (the installer menus do) |
 | `node src/set-system-prompt.mjs` | the system prompt for apps that send none (asks; or `--all "text"`, `--model ID "text"`, `--model ID --remove`, `--list`); writes `VENICE_WEB_SYSTEM_PROMPT` / `VENICE_WEB_SYSTEM_PROMPT_<MODEL>`. Restart the proxy afterwards (the installer menus do) |
 | `node src/choose-models.mjs` | choose which models the apps see (asks; or `--text all\|long\|none\|ids`, `--images all\|none\|ids`, `--list`); writes `VENICE_WEB_MODELS` / `VENICE_WEB_IMAGE_MODELS` into the settings file. Restart the proxy and sync afterwards (the installer menus do) |
 | `node src/sync.mjs` | add/update the OpenCode provider (only the listed models; for a proxy on another machine, the ones it lists) |
@@ -69,7 +70,8 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_API_KEY` | none | key every client must send (`Authorization: Bearer <key>` or `x-api-key`); set it whenever `VENICE_WEB_HOST` is not loopback |
 | `VENICE_WEB_API_KEY_FILE` | none | file whose first line is the key (keep it mode `600`); used when `VENICE_WEB_API_KEY` is empty |
 | `VENICE_WEB_USER_AGENT` | a current desktop Chrome | user agent for a cookie signed in without `--ua`, and for the preflight before signing in |
-| `VENICE_WEB_DEBUG` | off | write every raw model reply to `<config dir>/debug.log` |
+| `VENICE_WEB_LOG_CONTENT` | off | `1` makes the log quote what was written: the start of each answer, tool arguments, the judge's reason, image prompts. Off, those lines show only lengths. Menu: *Show the end of the log* |
+| `VENICE_WEB_DEBUG` | off | write every raw model reply to `<config dir>/debug.log` (your conversations in full) |
 | `VENICE_WEB_DUMP` | off | dump the last translated upstream request |
 | `VENICE_WEB_TRANSPORT` | `auto` | client for the inference host: `auto` (curl when installed), `curl`, `fetch` |
 | `VENICE_WEB_CURL` | `curl` | curl binary to use |
@@ -109,6 +111,7 @@ The installers also read these, for testing or unusual setups:
 - The proxy listens on loopback by default. Anything that can reach it can use your Venice account: on another address, use an API key (the installer creates one; the proxy and the doctor warn without it) and open the port only to the computers that use it. Without the key `/health` only says whether the proxy is up, not which account it uses.
 - Plain HTTP: on a network you do not trust, the key and the chats can be read on the way. Add HTTPS (a reverse proxy) or a VPN if that matters to you.
 - The settings file holds the API key and is mode `600`, like the session file.
+- The log (`proxy.log`) keeps times, models, tool names and sizes, not what you or the model wrote. `VENICE_WEB_LOG_CONTENT=1` adds the start of answers, tool arguments and prompts, and `VENICE_WEB_DEBUG=1` writes whole replies to `debug.log`; both are for troubleshooting only. Logs written by versions before this setting existed may still hold such text: the menu's *Show the end of the log* → *Clear the log* empties them.
 - No password is stored (unlike password-based proxies). Logging out of venice.ai in the browser invalidates the cookie; `/out` from the browser plus a fresh login fixes it.
 - Requests leave your machine exactly as the web app would send them: same user agent, same headers, no extra telemetry.
 

@@ -77,6 +77,13 @@ export const providerID = process.env.VENICE_WEB_PROVIDER_ID ?? 'venice-web'
 export const opencodeConfig = process.env.OPENCODE_CONFIG ?? path.join(os.homedir(), '.config', 'opencode', 'opencode.json')
 
 export const debug = !!process.env.VENICE_WEB_DEBUG
+
+/**
+ * `VENICE_WEB_LOG_CONTENT=1`: log lines quote what was written (the start of
+ * each answer, tool arguments, the judge's reason, image prompts). Off by
+ * default: the log then keeps times, models, tool names and sizes only.
+ */
+export const logContent = /^(1|true|on|yes)$/i.test(process.env.VENICE_WEB_LOG_CONTENT ?? '')
 export const dumpFile = process.env.VENICE_WEB_DUMP
 
 /**

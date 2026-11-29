@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The log keeps no conversation text by default.** Request lines used to
+  quote the start of each answer, tool arguments (file paths, code,
+  commands), the judge's reason and image prompts. They now show only
+  lengths (`<- tools: exec(52 characters)`, `text: [532 characters]`).
+  `VENICE_WEB_LOG_CONTENT=1` brings the quotes back for troubleshooting.
+  In both menus, *Show the end of the log* now offers to turn it on or off
+  and to clear the log (`src/log-settings.mjs`), and warns when older lines
+  still hold conversation text. The proxy says at start-up which mode it
+  is in, and warns while `VENICE_WEB_DEBUG` writes full replies.
+
 - **Docs brought up to date.** README: the `[!]` update sign, pictures in
   Open WebUI / OpenCode / Codex, the skill in the docs table. REFERENCE:
   `venice-web-proxy`, the check script, `VENICE_WEB_IMAGE_ROUTE`,

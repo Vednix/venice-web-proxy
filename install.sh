@@ -1088,7 +1088,7 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     if autostart_on; then say "    7) Stop starting it at boot"; else say "    7) Start it automatically at boot"; fi
     section "Problems"
     say "    8) Diagnose a problem ${C_DIM}(signed out, blocked connection, not running...)${C_OFF}"
-    say "    9) Show the end of the log"
+    say "    9) Show the end of the log ${C_DIM}(and clear it, or choose what it keeps)${C_OFF}"
     section "Maintenance"
     if [ "$UPDATE_STATE" = available ]; then
       say "   10) Update to the latest version  $(update_mark) ${C_YELLOW}a new version is available${C_OFF}"
@@ -1133,7 +1133,12 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
            set_autostart 1 && ok "it starts automatically at boot"
          fi ;;
       8) run_doctor || true; show_details ;;
-      9) show_logs || true ;;
+      9) show_logs || true
+         if [ -f "$INSTALL_DIR/src/log-settings.mjs" ]; then
+           set +e; node "$INSTALL_DIR/src/log-settings.mjs" --log-file "$LOG_FILE" </dev/tty; code=$?; set -e
+           # 0: setting changed; 3: "Back" or cleared, no restart needed
+           if [ "$code" = 0 ]; then restart_checked; elif [ "$code" = 3 ]; then continue; fi
+         fi ;;
       10) MODE=update
          step 1/6 "Node.js and curl"; ok "Node.js $NODE_MAJOR, curl"
          break ;;

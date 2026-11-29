@@ -10,7 +10,7 @@
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, host, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, port, providerID, reasoningOverride } from './config.mjs'
+import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, host, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, logContent, port, providerID, reasoningOverride } from './config.mjs'
 import {
   applyFallback,
   buildJudgeRequest,
@@ -44,7 +44,7 @@ import {
   samplingOptions,
   toClassicRequest,
 } from './classic.mjs'
-import { debugRaw, log, preview, warn } from './log.mjs'
+import { debugRaw, excerpt, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
 import { visibleImageModels, visibleTextModels } from './model-filter.mjs'
 import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat } from './venice.mjs'
@@ -332,7 +332,7 @@ async function readDocuments(files, signal) {
     await reader.cancel().catch(() => {})
   }
   const missing = binary.filter((item) => !documents.get(item.mediaId)?.text)
-  if (missing.length) warn(`   ~ no text extracted from ${missing.map((item) => item.filename).join(', ')}`)
+  if (missing.length) warn(`   ~ no text extracted from ${logContent ? missing.map((item) => item.filename).join(', ') : `${missing.length} attached file(s)`}`)
   return documents
 }
 
@@ -357,7 +357,7 @@ async function askJudge(body, message, signal) {
     do step = await collected.next()
     while (!step.done)
     const verdict = parseJudgeVerdict(step.value.text)
-    if (!verdict) warn(`  ~ judge: unreadable verdict ${preview(step.value.text, 80)}, keeping the reply`)
+    if (!verdict) warn(`  ~ judge: unreadable verdict ${excerpt(step.value.text, 80)}, keeping the reply`)
     return verdict
   } catch (error) {
     warn('  ~ judge failed, keeping the reply:', error.message)
@@ -437,7 +437,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
         if (!judgeEnabled || judged >= 2) break
         judged++
         const verdict = await askJudge(body, message, signal)
-        if (verdict) log(`  ~ judge: ${verdict.verdict}${verdict.reason ? ` (${preview(verdict.reason, 100)})` : ''}`)
+        if (verdict) log(`  ~ judge: ${verdict.verdict}${verdict.reason && logContent ? ` (${preview(verdict.reason, 100)})` : ''}`)
         decision = judgeDecision(verdict?.verdict)
       }
       if (!decision.retry) break
@@ -491,13 +491,13 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
     contentForUsage = message.content ?? ''
     if (message.tool_calls) {
       finish = 'tool_calls'
-      log(`  <- tools: ${message.tool_calls.map((call) => `${call.function.name}(${call.function.arguments.slice(0, 80)})`).join(' | ')}`)
+      log(`  <- tools: ${message.tool_calls.map((call) => `${call.function.name}(${logContent ? call.function.arguments.slice(0, 80) : `${call.function.arguments.length} characters`})`).join(' | ')}`)
       yield chunk({
         content: message.content || '',
         tool_calls: message.tool_calls.map((call, index) => ({ index, ...call })),
       })
     } else {
-      log(`  <- no tools${message.status ? ` • status ${message.status}` : ''} • text: ${preview(message.content ?? '', 110)}`)
+      log(`  <- no tools${message.status ? ` • status ${message.status}` : ''} • text: ${excerpt(message.content ?? '', 110)}`)
       yield chunk({ content: message.content ?? '' })
     }
   }
@@ -635,7 +635,7 @@ async function studioRequest(body, signal, size = body) {
 async function answerStudioImages(res, prompt, model, n, body, format) {
   const options = parseStudioOptions(body, model, IMAGE_MODELS[model])
   const seeds = studioSeeds(n, options.seed)
-  log(`-> image ${model} • n=${n} • ${options.width}x${options.height}${options.negativePrompt ? ' • negative' : ''} • seed ${seeds[0]} • ${preview(prompt, 80)}`)
+  log(`-> image ${model} • n=${n} • ${options.width}x${options.height}${options.negativePrompt ? ' • negative' : ''} • seed ${seeds[0]} • prompt ${excerpt(prompt, 80)}`)
   const abort = new AbortController()
   res.on('close', () => abort.abort())
   let images
@@ -666,7 +666,7 @@ async function handleImageGenerations(req, res) {
   if (imageRoute === 'studio') return answerStudioImages(res, body.prompt, model, n, body, format)
   checkPromptLimit(body.prompt, IMAGE_MODELS[model], model)
   const size = parseSize(body.size)
-  log(`-> image ${model} • n=${n}${size ? ` • ${size.width}x${size.height}` : ''} • ${preview(body.prompt, 80)}`)
+  log(`-> image ${model} • n=${n}${size ? ` • ${size.width}x${size.height}` : ''} • prompt ${excerpt(body.prompt, 80)}`)
   const instructions = seedsFor(n).map((seed) => generationInstruction({ prompt: body.prompt, model, size, seed }))
   return answerImages(res, 'image generation', instructions, [], model, format)
 }
@@ -724,7 +724,7 @@ async function handleImageEdits(req, res) {
   const n = parseCount(fields.n)
   const format = parseResponseFormat(fields.response_format)
   const images = await editImages(values)
-  log(`-> edit ${model} • n=${n} • ${images.length} reference(s) • ${preview(fields.prompt, 80)}`)
+  log(`-> edit ${model} • n=${n} • ${images.length} reference(s) • prompt ${excerpt(fields.prompt, 80)}`)
   const instructions = seedsFor(n).map((seed) => editInstruction({ prompt: fields.prompt, model, seed }))
   return answerImages(res, 'image edit', instructions, images, model, format)
 }
