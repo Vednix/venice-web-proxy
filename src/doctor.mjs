@@ -4,12 +4,15 @@
  *
  *   node src/doctor.mjs          # checks
  *   node src/doctor.mjs --fix    # also (re)generate the OpenCode provider entry
+ *
+ * The Cloudflare check is src/preflight.mjs, which works before signing in.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { apiKey, chatRoute, host, isLoopback, opencodeConfig, port, providerID, sessionFile, transport } from './lib/config.mjs'
 import { curlTlsArgs, findCurl } from './lib/curl.mjs'
 import { MODELS, configDrift, describeDrift, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
+import { probe } from './preflight.mjs'
 
 const args = process.argv.slice(2)
 const results = []
@@ -32,6 +35,11 @@ async function main() {
         ? `using ${curl}${curlTlsArgs().length ? ` ${curlTlsArgs().join(' ')}` : ''}`
         : 'curl not found; Cloudflare blocks Node fetch on the inference route, install curl',
   )
+
+  if (curl) {
+    const reach = await probe()
+    check(reach.verdict === 'ok', 'Cloudflare lets this machine reach the inference route', reach.verdict === 'blocked' ? `${reach.reason}; this IP cannot use the Venice web app (datacenter IPs often are blocked)` : reach.reason)
+  }
 
   const hasSession = existsSync(sessionFile)
   check(hasSession, `session file (${sessionFile})`, hasSession ? '' : 'run the login command')

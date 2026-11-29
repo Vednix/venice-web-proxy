@@ -20,7 +20,8 @@
     "venice-web": "./src/proxy.mjs",
     "venice-web-login": "./src/login.mjs",
     "venice-web-sync": "./src/sync.mjs",
-    "venice-web-doctor": "./src/doctor.mjs"
+    "venice-web-doctor": "./src/doctor.mjs",
+    "venice-web-preflight": "./src/preflight.mjs"
   },
   "files": [
     "src",
