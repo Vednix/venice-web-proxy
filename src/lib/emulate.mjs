@@ -125,15 +125,18 @@ export function attachmentIndexes(messages) {
  * oldest instead froze it on the first ten. Numbers follow message order
  * (1 is the oldest); a copy of an image keeps the first copy's number.
  *
+ * `refused`: media ids of images Venice would not read (`newestImage()`); they
+ * are left out, and the message says so instead.
+ *
  * @returns {{ sent: Set<number>, splits: Map<number, ReturnType<typeof splitImages>>, numbers: Map<string, number> }}
  */
-export function planImages(messages) {
+export function planImages(messages, { refused = new Set() } = {}) {
   const sent = attachmentIndexes(messages)
   const request = requestIndex(messages)
   const splits = new Map([...sent].map((index) => [index, splitImages(messages[index].content)]))
   const keep = new Set()
   const take = (index) => {
-    for (const image of splits.get(index)?.images ?? []) if (keep.size < MAX_IMAGES) keep.add(image.mediaId)
+    for (const image of splits.get(index)?.images ?? []) if (keep.size < MAX_IMAGES && !refused.has(image.mediaId)) keep.add(image.mediaId)
   }
   if (splits.has(request)) take(request)
   for (const index of [...sent].filter((index) => index !== request).sort((a, b) => b - a)) take(index)
@@ -145,6 +148,26 @@ export function planImages(messages) {
   }
   return { sent, splits, numbers }
 }
+
+/**
+ * The media id of the newest image a request sends (the highest number of
+ * `planImages()`), or null when it sends none. Used when Venice refuses a
+ * request with its images: the newest image is the one the last step added.
+ */
+export function newestImage(messages, { refused } = {}) {
+  let newest = null
+  let highest = 0
+  for (const [mediaId, number] of planImages(messages, { refused }).numbers) {
+    if (number > highest) {
+      highest = number
+      newest = mediaId
+    }
+  }
+  return newest
+}
+
+/** What a refused image becomes in the text the model reads. */
+export const REFUSED_IMAGE_NOTE = '[image not sent: Venice refused to read this image, so it cannot be shown; do not retry it]'
 
 /** The tool call a tool output answers: its own `tool_call_id`, or the tool result it follows (Codex's view_image user message). */
 function toolCallOf(messages, index) {
@@ -736,7 +759,7 @@ function safeJson(value) {
  *
  * @returns {{ request: object, toolNames: Set<string>, toolSchemas: Map<string, object>, emulatedTools: boolean, images: {mediaId: string, mimeType: string, data: Buffer}[], files: {mediaId: string, mimeType: string, data: Buffer, filename: string}[], media: object[] }}
  */
-export function toVeniceRequest(body, { reasoning } = {}) {
+export function toVeniceRequest(body, { reasoning, refused = new Set() } = {}) {
   if (!MODELS[body.model]) {
     throw new Error(`unknown model: ${body.model}. Known: ${Object.keys(MODELS).join(', ')}`)
   }
@@ -759,7 +782,7 @@ export function toVeniceRequest(body, { reasoning } = {}) {
   // request's picture stays visible on every step, a picture a tool returned
   // reaches the model (as `[image]` text it made the model describe a picture
   // it never saw), and an older picture is not resent once the user moves on.
-  const plan = planImages(body.messages)
+  const plan = planImages(body.messages, { refused })
   const images = []
   const files = []
   const mediaParts = new Map()
@@ -774,11 +797,13 @@ export function toVeniceRequest(body, { reasoning } = {}) {
       const own = []
       const numbers = []
       let dropped = 0
+      let notRead = 0
       let ownFiles = 0
       for (const image of split.images) {
         const number = plan.numbers.get(image.mediaId)
         if (!number) {
-          dropped++
+          if (refused.has(image.mediaId)) notRead++
+          else dropped++
           continue
         }
         if (!numbers.includes(number)) numbers.push(number)
@@ -797,6 +822,7 @@ export function toVeniceRequest(body, { reasoning } = {}) {
       const lines = [split.text]
       // older tool pictures past MAX_IMAGES stay placeholders
       for (let i = 0; i < dropped; i++) lines.push('[image]')
+      for (let i = 0; i < notRead; i++) lines.push(REFUSED_IMAGE_NOTE)
       // the tool result says which of the attached pictures are its own, so the
       // model can tell a series of results apart (all of them sit together in
       // the last user message)

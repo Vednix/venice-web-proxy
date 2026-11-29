@@ -12,6 +12,14 @@
   still hold conversation text. The proxy says at start-up which mode it
   is in, and warns while `VENICE_WEB_DEBUG` writes full replies.
 
+- **A picture Venice refuses no longer stops the session.** When Venice
+  fails a request with `activity 'agent-node' failed: Upstream error (422)`
+  right after a tool added a picture, it does so on every resend, and Codex
+  stopped after five tries until `/compact` removed the picture. The proxy
+  now sends the request again without the newest image (at most two per
+  turn), and the model reads a note that Venice refused to read it. The
+  picture is left out, never changed.
+
 - **Docs brought up to date.** README: the `[!]` update sign, pictures in
   Open WebUI / OpenCode / Codex, the skill in the docs table. REFERENCE:
   `venice-web-proxy`, the check script, `VENICE_WEB_IMAGE_ROUTE`,

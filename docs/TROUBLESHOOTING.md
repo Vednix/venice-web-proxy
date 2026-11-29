@@ -283,6 +283,10 @@ The error body names the offending field/path; compare it with `docs/PROTOCOL.md
 
 Only on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash`): Venice's agent ignores them. The classic-route models honour them, including `deepseek-v4-1-flash-classic` and `z-ai-glm-5-3-flash-classic`, the same models on the classic route ([MODELS.md](MODELS.md)).
 
+## `Upstream error (422)` after the app opened a picture
+
+`activity 'agent-node' failed: Upstream error (422)` comes from Venice: it refuses to read a picture in the request, and it refuses again every time the same request comes. The proxy now sends the request once more without the newest picture and tells the model that Venice refused it, so the session goes on. The log shows `Venice refused the request ... without the newest image`. If it still stops, the picture is still in the conversation: run `/compact` in Codex (or start a new chat) so it is no longer sent.
+
 ## A picture comes back as `400 content_policy_violation`
 
 Venice did not draw it: its filter refused the prompt, or the generation failed. Venice answers both with HTTP 200 and a black picture; the proxy turns that into this error so apps and agents see it at once ([IMAGES.md](IMAGES.md)). Try again once (a passing failure), or change the prompt. `VENICE_WEB_IMAGE_KEEP_REFUSED=1` returns the black picture instead.

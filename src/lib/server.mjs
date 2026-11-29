@@ -19,6 +19,7 @@ import {
   inspectCalls,
   isToolOutputMessage,
   judgeDecision,
+  newestImage,
   parseJudgeVerdict,
   parseToolReply,
   preferAnswer,
@@ -177,7 +178,7 @@ export async function* collectStream(upstreamBody, mapping, chunk, { stopServerL
 
   const apply = (event) => {
     if (event.type === 'error' || event.type === 'response.failed') {
-      throw new Error(event.message ?? event.response?.error?.message ?? 'Venice generation failed')
+      throw new VeniceStreamError(event.message ?? event.response?.error?.message ?? 'Venice generation failed')
     }
     // the model that really answered: `servingModelId` on the classic route,
     // the finished message item's `model_id` on the agent route (§2d)
@@ -263,6 +264,65 @@ export async function* collectStream(upstreamBody, mapping, chunk, { stopServerL
     await reader.cancel().catch(() => {})
   }
   return state
+}
+
+/** A failure Venice reported inside the stream (`error` / `response.failed` events). */
+export class VeniceStreamError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'VeniceStreamError'
+  }
+}
+
+/**
+ * Whether a stream failure is Venice refusing the request as sent: its agent
+ * answers `activity 'agent-node' failed: Upstream error (422)` for a request
+ * whose newest image it will not read, every time the same request comes
+ * again, while the same conversation without that image goes through
+ * (2026-11-29: 12 failures in a row on two requests that had just added a
+ * `view_image` picture, one of them carrying only that picture; requests
+ * with ten other pictures went through before and after).
+ */
+export function isImageRefusal(error) {
+  return error instanceof VeniceStreamError && /(^|\D)422(\D|$)/.test(error.message)
+}
+
+/** Images left out, one per attempt, before a refusal reaches the client. */
+const REFUSED_IMAGE_RETRIES = 2
+
+/**
+ * `collectStream()` for the first attempt of a turn, sent again without the
+ * newest image when Venice refuses the request (`isImageRefusal()`) before any
+ * answer has gone out. The model reads `REFUSED_IMAGE_NOTE` in place of the
+ * image, so a session goes on instead of failing on every retry the client
+ * makes with the same request. The image is never changed, only left out.
+ */
+export async function* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal, send = sendChat) {
+  let current = upstreamBody
+  for (let left = 0; ; left++) {
+    let answered = false
+    const stream = collectStream(current, mapping, chunk, { stopServerLoop: mapping.emulatedTools })
+    try {
+      for (;;) {
+        const { value, done } = await stream.next()
+        if (done) return value
+        const delta = value?.choices?.[0]?.delta
+        if (delta?.content || delta?.tool_calls) answered = true
+        yield value
+      }
+    } catch (error) {
+      const newest = !answered && left < REFUSED_IMAGE_RETRIES && mapping.rebuild && isImageRefusal(error)
+        ? newestImage(body.messages, { refused: mapping.refused })
+        : null
+      if (!newest) throw error
+      mapping.refused = new Set([...(mapping.refused ?? []), newest])
+      warn(`   ~ Venice refused the request (${error.message}); sending it again without the newest image (${mapping.refused.size} left out)`)
+      mapping.rebuild(mapping.refused)
+      const response = await send(mapping.request, mapping, signal)
+      if (!response.ok) throw error
+      current = response.body
+    }
+  }
 }
 
 /** Returned by `apply()` to end the stream early. */
@@ -388,7 +448,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
 
   yield chunk({ role: 'assistant', content: '' })
 
-  let state = yield* collectStream(upstreamBody, mapping, chunk, { stopServerLoop: mapping.emulatedTools })
+  let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal)
   let message = null
 
   if (mapping.emulatedTools) {
@@ -758,6 +818,12 @@ async function handleChat(req, res) {
   body = withDefaultSystemPrompt(body, configured.prompt)
   const mapping = toVeniceRequest(body, { reasoning: reasoningOverride })
   mapping.route = routeFor(body.model, chatRoute)
+  // the same request without the images Venice refused (collectWithoutRefusedImages)
+  mapping.rebuild = (refused) => {
+    const next = toVeniceRequest(body, { reasoning: reasoningOverride, refused })
+    deepStripNulls(next.request)
+    Object.assign(mapping, { request: next.request, images: next.images, files: next.files, media: next.media })
+  }
   const stale = staleConfigHint(requested, promptTokens(body.messages), mapping.route)
   const staleKey = stale && (MODELS[requested] ? `window:${requested}` : `alias:${requested}`)
   if (stale && !staleWarned.has(staleKey)) {
