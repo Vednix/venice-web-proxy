@@ -531,7 +531,7 @@ function Show-Details {
 }
 
 function Show-Log {
-  Section 'The end of the log'
+  Section 'The last 40 lines of the log'
   Dim $LogFile
   if (Get-Content $EnvFile -ErrorAction SilentlyContinue | Where-Object { $_ -match '^VENICE_WEB_LOG=["'']?(0|off|false|no)["'']?\s*$' }) { Dim 'the log is turned off: the proxy writes nothing' }
   Write-Host ''
@@ -888,7 +888,7 @@ function Show-Menu {
   if ($autostart) { Option '7' 'Stop starting it when I sign in to Windows' } else { Option '7' 'Start it automatically when I sign in to Windows' }
   Section 'Problems'
   Option '8' 'Diagnose a problem' '(signed out, blocked connection, not running...)'
-  Option '9' 'Show the end of the log' '(clear it, choose what it keeps, or turn it off)'
+  Option '9' 'Log' '(view it, delete it, choose what it saves)'
   Section 'Maintenance'
   if ($script:UpdateState -eq 'available') {
     Write-Host '    10) ' -ForegroundColor Cyan -NoNewline; Write-Host 'Update to the latest version  ' -NoNewline

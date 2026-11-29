@@ -70,8 +70,8 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_API_KEY` | none | key every client must send (`Authorization: Bearer <key>` or `x-api-key`); set it whenever `VENICE_WEB_HOST` is not loopback |
 | `VENICE_WEB_API_KEY_FILE` | none | file whose first line is the key (keep it mode `600`); used when `VENICE_WEB_API_KEY` is empty |
 | `VENICE_WEB_USER_AGENT` | a current desktop Chrome | user agent for a cookie signed in without `--ua`, and for the preflight before signing in |
-| `VENICE_WEB_LOG` | on | `off` makes the proxy write no log at all, not even errors (only a crash before it starts can still reach the file). Menu: *Show the end of the log* |
-| `VENICE_WEB_LOG_CONTENT` | off | `1` makes the log quote what was written: the start of each answer, tool arguments, the judge's reason, image prompts. Off, those lines show only lengths. Menu: *Show the end of the log* |
+| `VENICE_WEB_LOG` | on | `off` makes the proxy write no log at all, not even errors (only a crash before it starts can still reach the file). Menu: *Log* → *Turn the log off* |
+| `VENICE_WEB_LOG_CONTENT` | off | `1` makes the log quote what was written: the start of each answer, tool arguments, the judge's reason, image prompts. Off, those lines show only lengths. Menu: *Log* → *Also save messages* |
 | `VENICE_WEB_DEBUG` | off | write every raw model reply to `<config dir>/debug.log` (your conversations in full) |
 | `VENICE_WEB_DUMP` | off | dump the last translated upstream request |
 | `VENICE_WEB_TRANSPORT` | `auto` | client for the inference host: `auto` (curl when installed), `curl`, `fetch` |
@@ -112,7 +112,7 @@ The installers also read these, for testing or unusual setups:
 - The proxy listens on loopback by default. Anything that can reach it can use your Venice account: on another address, use an API key (the installer creates one; the proxy and the doctor warn without it) and open the port only to the computers that use it. Without the key `/health` only says whether the proxy is up, not which account it uses.
 - Plain HTTP: on a network you do not trust, the key and the chats can be read on the way. Add HTTPS (a reverse proxy) or a VPN if that matters to you.
 - The settings file holds the API key and is mode `600`, like the session file.
-- The log (`proxy.log`) keeps times, models, tool names and sizes, not what you or the model wrote. `VENICE_WEB_LOG_CONTENT=1` adds the start of answers, tool arguments and prompts, and `VENICE_WEB_DEBUG=1` writes whole replies to `debug.log`; both are for troubleshooting only. `VENICE_WEB_LOG=off` turns the log off completely. Logs written by versions before this setting existed may still hold such text: the menu's *Show the end of the log* → *Clear the log* empties them.
+- The log (`proxy.log`) keeps times, models, tool names and sizes, not what you or the model wrote. `VENICE_WEB_LOG_CONTENT=1` adds the start of answers, tool arguments and prompts, and `VENICE_WEB_DEBUG=1` writes whole replies to `debug.log`; both are for troubleshooting only. `VENICE_WEB_LOG=off` turns the log off completely. Logs written by versions before this setting existed may still hold such text: the menu's *Log* → *Delete the log* empties them.
 - No password is stored (unlike password-based proxies). Logging out of venice.ai in the browser invalidates the cookie; `/out` from the browser plus a fresh login fixes it.
 - Requests leave your machine exactly as the web app would send them: same user agent, same headers, no extra telemetry.
 

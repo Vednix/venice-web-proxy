@@ -907,7 +907,7 @@ uninstall() {
 }
 
 show_logs() {
-  section "The end of the log"
+  section "The last 40 lines of the log"
   note "$LOG_FILE"
   case "$(env_get VENICE_WEB_LOG)" in 0|off|OFF|Off|false|no) note "the log is turned off: the proxy writes nothing" ;; esac
   say ""
@@ -1007,7 +1007,7 @@ restart_checked() {
   free_port
   note "starting it..."
   restart_service
-  if wait_for_proxy && service_running; then ok "$was: the proxy is running on port $PORT (with the current settings and sign-in)"; else warn "the proxy does not answer yet; pick \"Show the end of the log\""; fi
+  if wait_for_proxy && service_running; then ok "$was: the proxy is running on port $PORT (with the current settings and sign-in)"; else warn "the proxy does not answer yet; pick \"Log\" in the menu"; fi
 }
 
 back_to_menu() {
@@ -1089,7 +1089,7 @@ if [ "$INSTALLED" = 1 ] && [ "$ARGC" = 0 ] && [ "$TTY" = 1 ]; then
     if autostart_on; then say "    7) Stop starting it at boot"; else say "    7) Start it automatically at boot"; fi
     section "Problems"
     say "    8) Diagnose a problem ${C_DIM}(signed out, blocked connection, not running...)${C_OFF}"
-    say "    9) Show the end of the log ${C_DIM}(clear it, choose what it keeps, or turn it off)${C_OFF}"
+    say "    9) Log ${C_DIM}(view it, delete it, choose what it saves)${C_OFF}"
     section "Maintenance"
     if [ "$UPDATE_STATE" = available ]; then
       say "   10) Update to the latest version  $(update_mark) ${C_YELLOW}a new version is available${C_OFF}"
