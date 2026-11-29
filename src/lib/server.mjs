@@ -65,6 +65,7 @@ import {
 } from './imagegen.mjs'
 import { imageModelCatalog } from './image-catalog.mjs'
 import { configuredSystemPrompt, withDefaultSystemPrompt } from './system-prompt.mjs'
+import { isBlankImage } from './blank-image.mjs'
 import { STUDIO_IMAGE_PATH, parseStudioOptions, imageSize, studioImageMeta, studioImageRequest, studioSeeds } from './studio.mjs'
 
 const json = (res, status, payload) => {
@@ -517,6 +518,33 @@ class UpstreamImageError extends Error {
 }
 
 /** Runs one agent image request and returns its images. */
+/**
+ * A picture Venice refused or failed to draw: flagged as a content violation,
+ * or all black (it answers those with HTTP 200, sometimes unflagged). The
+ * client gets an error instead, so an agent does not take a black picture for
+ * a result. VENICE_WEB_IMAGE_KEEP_REFUSED=1 returns them as they came.
+ */
+const keepRefused = process.env.VENICE_WEB_IMAGE_KEEP_REFUSED === '1'
+const isRefusedImage = (image) => image.flags?.is_content_violation === true || isBlankImage(image.data) === true
+
+/** The images worth returning, or `null` after answering the client with the refusal. */
+function withoutRefused(res, images) {
+  if (keepRefused) return images.map((image, index) => ({ image, index }))
+  const kept = images.map((image, index) => ({ image, index })).filter(({ image }) => !isRefusedImage(image))
+  const dropped = images.length - kept.length
+  if (dropped) warn(`   ~ ${dropped} of ${images.length} image(s) came back black or flagged by Venice${kept.length ? '; returning the others' : ''}`)
+  if (kept.length) return kept
+  json(res, 400, {
+    error: {
+      message:
+        'Venice did not draw this picture: it came back black or flagged (its content filter refused the prompt, or the generation failed). The request itself is fine; change the prompt or try again.',
+      type: 'invalid_request_error',
+      code: 'content_policy_violation',
+    },
+  })
+  return null
+}
+
 async function imageRequest(label, body, files, requestedModel, signal) {
   let upstream
   try {
@@ -567,9 +595,11 @@ async function answerImages(res, label, instructions, files, model, format) {
     if (error instanceof UpstreamImageError) return openaiError(res, error.status, error.message)
     throw error
   }
-  const images = batches.flat()
-  log(`   <- ${images.length} image(s) • ${images.map((image) => `${image.width ?? '?'}x${image.height ?? '?'} ${image.data.length} B`).join(', ')}`)
-  return json(res, 200, imagesResponse(images, format))
+  const all = batches.flat()
+  log(`   <- ${all.length} image(s) • ${all.map((image) => `${image.width ?? '?'}x${image.height ?? '?'} ${image.data.length} B`).join(', ')}`)
+  const kept = withoutRefused(res, all)
+  if (!kept) return
+  return json(res, 200, imagesResponse(kept.map(({ image }) => image), format))
 }
 
 /** A JSON body, with a 400 instead of a 500 when it does not parse. */
@@ -617,9 +647,11 @@ async function answerStudioImages(res, prompt, model, n, body, format) {
     throw error
   }
   log(`   <- ${images.length} image(s) • ${images.map((image) => `${image.width}x${image.height} ${image.data.length} B`).join(', ')}`)
-  const answer = imagesResponse(images, format)
-  answer.data.forEach((item, index) => {
-    item.seed = seeds[index]
+  const kept = withoutRefused(res, images)
+  if (!kept) return
+  const answer = imagesResponse(kept.map(({ image }) => image), format)
+  answer.data.forEach((item, at) => {
+    item.seed = seeds[kept[at].index]
   })
   return json(res, 200, answer)
 }

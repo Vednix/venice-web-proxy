@@ -26,6 +26,7 @@ src/lib/venice.mjs            session file, Clerk JWT, attestation, upstream fet
 src/lib/classic.mjs           classic chat route: request conversion, line-stream reader, document helpers (pure)
 src/lib/curl.mjs              curl transport for the inference host (Cloudflare blocks Node's fetch there)
 src/lib/imagegen.mjs          image generation/editing: agent instructions, image event reader (pure)
+src/lib/blank-image.mjs        all-black PNG detection for refused image generations (pure)
 src/lib/studio.mjs            image generation on the Studio route: options, request body, response headers (pure)
 src/lib/image-catalog.mjs     GET /v1/images/models: models + controls per route, from the validation constants (pure)
 src/lib/emulate.mjs           tool-call emulation: prompt, envelope parser, SSE reader, translation, retry heuristics
@@ -41,6 +42,7 @@ test/fixtures/real-replies.mjs  real broken model replies (anonymised); every sh
 test/browser-signin.test.mjs  browser-window sign-in: detection, signed-in check, a real headless Chromium when present
 test/curl.test.mjs            curl transport: helpers, TLS flags, and real curl against a local HTTPS server
 test/imagegen.test.mjs        image generation/editing: validation, instructions, event reader
+test/blank-image.test.mjs      black picture detection on generated PNGs
 test/studio.test.mjs          Studio image route: option parsing, request body, headers
 test/image-catalog.test.mjs   /v1/images/models: catalogue vs validation, Studio and agent modes, /v1/models contract
 test/images.test.mjs          image input: data URLs, which images are sent, placement, multipart encoding

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A black picture is an error, not a result.** Venice answers a refused
+  or failed generation with HTTP 200 and a black picture; an agent then
+  spent a long time working out what happened. The proxy now leaves out
+  pictures flagged `is_content_violation` or all black (`isBlankImage()`
+  in `src/lib/blank-image.mjs` reads the PNG pixels), and answers HTTP 400
+  `content_policy_violation` when none is left. Blurred pictures stay.
+  `VENICE_WEB_IMAGE_KEEP_REFUSED=1` keeps the old behaviour.
+
 - **Linux gets past Cloudflare again.** On 2026-11-29 Cloudflare started
   refusing the `--tlsv1.3` curl that passed before (403 "Attention
   Required!" on every chat from a Debian VM whose Windows neighbour still
