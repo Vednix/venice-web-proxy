@@ -57,14 +57,14 @@ function read(file) {
 
 function setContent(on) {
   const file = writeEnvValues({ [KEY]: on ? '1' : null }, envFilePath())
-  ok(on ? 'the log now also saves the start of messages' : 'the log saves activity only, no messages')
-  console.log(dim(`  saved in ${file}; it applies once the proxy restarts`))
+  ok(on ? 'message logging enabled' : 'message logging disabled')
+  console.log(dim(`  saved in ${file}; applies when the proxy restarts`))
 }
 
 function setLog(on) {
   const file = writeEnvValues({ [LOG_KEY]: on ? null : 'off' }, envFilePath())
-  ok(on ? 'the log is on (activity only)' : 'the log is off: nothing is saved')
-  console.log(dim(`  saved in ${file}; it applies once the proxy restarts`))
+  ok(on ? 'logging enabled' : 'logging disabled')
+  console.log(dim(`  saved in ${file}; applies when the proxy restarts`))
 }
 
 function clear() {
@@ -77,7 +77,7 @@ function clear() {
     rmSync(debugFile, { force: true })
     cleared = true
   }
-  ok(cleared ? 'the log is deleted' : 'there was no log to delete')
+  ok(cleared ? 'log files deleted' : 'there were no log files to delete')
 }
 
 async function ask() {
@@ -98,21 +98,21 @@ async function ask() {
     return new Promise((resolve) => waiting.push(resolve))
   }
   try {
-    section('Log settings')
-    if (!logEnabled) console.log(`   Now saving: ${paint(32, 'nothing')} ${dim('(the log is off)')}`)
-    else if (logContent) console.log(`   Now saving: ${paint(33, 'activity and messages')} ${dim('(also the start of what you and the model write)')}`)
-    else console.log(`   Now saving: ${paint(32, 'activity only')} ${dim('(times, models, tool names, sizes; not what you or the model write)')}`)
-    if (!logEnabled && read(logFile).trim()) caution('the log still holds lines from before it was turned off; pick "Delete the log" to remove them')
-    else if (!logContent && hasConversationText(read(logFile))) caution('older lines in the log still hold messages; pick "Delete the log" to remove them')
-    if (existsSync(debugFile)) caution(`${debugFile} holds full model replies (VENICE_WEB_DEBUG); "Delete the log" deletes it too`)
+    section('Logging settings')
+    if (!logEnabled) console.log(`   Logging:         ${paint(32, 'disabled')} ${dim('(nothing is written)')}`)
+    else console.log(`   Logging:         enabled ${dim('(times, models, tool names, sizes, errors)')}`)
+    if (logEnabled) console.log(`   Message logging: ${logContent ? paint(33, 'enabled') : paint(32, 'disabled')} ${dim('(prompts, replies and tool arguments in plain text)')}`)
+    if (!logEnabled && read(logFile).trim()) caution('the log file still holds lines from before logging was disabled; pick "Delete log files" to remove them')
+    else if (!logContent && hasConversationText(read(logFile))) caution('older log lines still hold message text; pick "Delete log files" to remove them')
+    if (existsSync(debugFile)) caution(`${debugFile} holds full model replies (VENICE_WEB_DEBUG); "Delete log files" deletes it too`)
     section('What do you want to do?')
     const choices = []
     if (logEnabled) {
-      if (logContent) choices.push(['Stop saving messages', '(back to activity only)', 'content'])
-      else choices.push(['Also save messages', '(the start of what you and the model write; only to look into a problem)', 'content'])
-      choices.push(['Turn the log off', '(save nothing, not even errors)', 'log'])
-    } else choices.push(['Turn the log on', '(activity only)', 'log'])
-    choices.push(['Delete the log', '(empties it now)', 'clear'])
+      if (logContent) choices.push(['Disable message logging', '(recommended)', 'content'])
+      else choices.push(['Enable message logging', '(plain text; only while troubleshooting)', 'content'])
+      choices.push(['Disable logging', '(write nothing, not even errors)', 'log'])
+    } else choices.push(['Enable logging', '(without message text)', 'log'])
+    choices.push(['Delete log files', '', 'clear'])
     choices.forEach(([label, hint], i) => option(i + 1, label, hint))
     option(0, 'Back')
     const picked = choices[Number((await question(prompt('Choose', '0'))).trim()) - 1]?.[2]
@@ -123,7 +123,7 @@ async function ask() {
     if (picked === 'log') {
       setLog(!logEnabled)
       if (logEnabled && (existsSync(logFile) || existsSync(debugFile))) {
-        const answer = (await question(prompt('Also delete the current log?', 'Y/n'))).trim()
+        const answer = (await question(prompt('Also delete the current log files?', 'Y/n'))).trim()
         if (!/^n/i.test(answer)) clear()
       }
       return true

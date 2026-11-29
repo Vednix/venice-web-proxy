@@ -20,7 +20,7 @@ src/choose-models.mjs         which models the apps see: writes VENICE_WEB_MODEL
 src/mcp-images.mjs            image tools as an MCP server (stdio) for OpenCode/Codex; registered by sync.mjs
 src/doctor.mjs                diagnostics
 src/set-system-prompt.mjs     sets VENICE_WEB_SYSTEM_PROMPT(_<MODEL>) in the settings file (menu: Set a system prompt)
-src/log-settings.mjs          VENICE_WEB_LOG (whole log) and VENICE_WEB_LOG_CONTENT on/off, clearing the log (menu: Log)
+src/log-settings.mjs          VENICE_WEB_LOG (whole log) and VENICE_WEB_LOG_CONTENT on/off, clearing the log (menu: Logs)
 src/lib/config.mjs            paths, endpoints, tunables (all env-overridable)
 src/lib/models.mjs            free web model catalogue
 src/lib/model-filter.mjs      VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS: which models /v1/models, /v1/images/models and the sync list (pure)

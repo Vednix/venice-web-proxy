@@ -16,7 +16,7 @@ tail -40 ~/.config/venice-web-proxy/proxy.log
 2026-01-01T00:00:02.000Z   <- tools: read(18 characters)
 ```
 
-The log keeps no conversation text by default: tool arguments, answers and image prompts show only their length. To see what the model actually wrote while you look into a problem, pick *Log* in the menu, then *Also save messages* (or add `VENICE_WEB_LOG_CONTENT=1` to the settings file and restart). Lines then read `<- tools: read({"path":"a.txt"})`. Turn it off again afterwards; the same menu deletes the log (*Delete the log*), or turns it off completely (*Turn the log off*, `VENICE_WEB_LOG=off`). With the log off there is nothing to look at when something goes wrong: turn it on again before you look into a problem.
+The log keeps no conversation text by default: tool arguments, answers and image prompts show only their length. To see what the model actually wrote while you look into a problem, pick *Logs* in the menu, then *Enable message logging* (or add `VENICE_WEB_LOG_CONTENT=1` to the settings file and restart). Lines then read `<- tools: read({"path":"a.txt"})`. Turn it off again afterwards; the same menu deletes the log (*Delete log files*), or turns it off completely (*Disable logging*, `VENICE_WEB_LOG=off`). With the log off there is nothing to look at when something goes wrong: turn it on again before you look into a problem.
 
 **Still stuck?** Open an [issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose) with the diagnosis report: in the menu, *Diagnose a problem*, then answer **y** to "Make a report" (or `node src/doctor.mjs --report-only`). It lists the versions, system, curl, settings (private values only as "set"), every check and the last 40 log lines, with e-mail, IP addresses, keys, cookies, home folder and user name replaced, and is saved as `issue-report.md` in the settings folder. Conversation text in log lines (tool arguments, answers, prompts) is replaced too, but read it before posting.
 
@@ -27,7 +27,7 @@ The log keeps no conversation text by default: tool arguments, answers and image
 Symptom: the model says things like *"the tools are not available / Tool not found"* although OpenCode listed them.
 
 1. Look at the log: `<- no tools • text: …` means the model ignored the envelope (with `VENICE_WEB_LOG_CONTENT=1` the line shows the start of that text).
-2. `VENICE_WEB_DEBUG=1` + restart, then read `~/.config/venice-web-proxy/debug.log` - it contains every raw model reply and whether it parsed. It is your conversation in full: remove the setting and delete the file (menu: *Log* → *Delete the log*) when you are done.
+2. `VENICE_WEB_DEBUG=1` + restart, then read `~/.config/venice-web-proxy/debug.log` - it contains every raw model reply and whether it parsed. It is your conversation in full: remove the setting and delete the file (menu: *Logs* → *Delete log files*) when you are done.
 3. If the raw text *is* an envelope and still does not parse, you found a parser bug: the envelope scanner lives in `src/lib/emulate.mjs` (`extractEnvelopes`), with tests in `test/emulate.test.mjs`.
 4. If the raw text is prose, the model is not following the contract: switch models (`venice-web/qwen-3-8-27b` and `venice-web/zai-org-glm-5.2` are the most obedient in testing) or tighten `TOOL_PROMPT`.
 
@@ -50,7 +50,7 @@ Logging out of venice.ai in the browser invalidates `__client` - sign in again, 
 
 ## Windows: the proxy does not answer
 
-Open **Venice Web Proxy** in the Start menu and pick *Log*, or read `%USERPROFILE%\.config\venice-web-proxy\proxy.log`. *Start, restart or stop the proxy* in the same menu starts it again or stops it. The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it when I sign in to Windows*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
+Open **Venice Web Proxy** in the Start menu and pick *Logs*, or read `%USERPROFILE%\.config\venice-web-proxy\proxy.log`. *Start, restart or stop the proxy* in the same menu starts it again or stops it. The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it when I sign in to Windows*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
 
 ## `403` "Attention Required!" / the installer says BLOCKED
 
