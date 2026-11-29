@@ -29,6 +29,10 @@ test('redact takes out e-mails, IPs, keys, tokens, cookies, the home folder and 
   assert.match(out, /Bearer <key>/)
   assert.match(out, /__client=<secret>/)
   assert.doesNotMatch(redact('2026-11-29T06:25:07.902Z ok'), /<ip>/)
+  // other machines' home folders, as they appear in a client's tool calls
+  assert.equal(redact("view_image({path: 'C:/Users/carol/Documents/a.png'})"), "view_image({path: 'C:/Users/<user>/Documents/a.png'})")
+  assert.equal(redact('C:\\Users\\carol\\Desktop'), 'C:\\Users\\<user>\\Desktop')
+  assert.equal(redact('cat /home/carol/x and /Users/dave/y'), 'cat /home/<user>/x and /Users/<user>/y')
 })
 
 test('buildReport: versions, settings without private values, checks, notes, log', () => {

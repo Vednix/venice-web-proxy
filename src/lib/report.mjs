@@ -25,6 +25,9 @@ export function redact(text, { home = '', user = '' } = {}) {
   out = out.replace(/\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/g, (ip, a) => (ip === '127.0.0.1' || ip === '0.0.0.0' || (a === '127') ? ip : '<ip>'))
   out = out.replace(/\b(?:[0-9a-f]{1,4}:){4,7}[0-9a-f]{1,4}\b/gi, '<ip>')
   if (home && home.length > 1) out = out.replace(new RegExp(escape(home), 'gi'), '~')
+  // home folders of other machines in the log (a client's paths in its tool calls)
+  out = out.replace(/\b([A-Za-z]:[\\/]+Users[\\/]+)(?!<user>)[^\\/\s'"`)]+/gi, '$1<user>')
+  out = out.replace(/(^|[\s'"`(=])(\/home\/|\/Users\/)(?!<user>)[^/\s'"`)]+/g, '$1$2<user>')
   if (user && user.length > 1) out = out.replace(new RegExp(`(?<![\\w-])${escape(user)}(?![\\w-])`, 'gi'), '<user>')
   return out
 }
