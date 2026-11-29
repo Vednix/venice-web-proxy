@@ -52,44 +52,79 @@ $OpenCodeConfig = if ($env:OPENCODE_CONFIG) { $env:OPENCODE_CONFIG } else { Join
 $Launcher = Join-Path $InstallDir 'start-proxy.ps1'
 $Shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Venice Web Proxy.lnk'
 $StartupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Venice Web Proxy.lnk'
+$FirewallPrefix = 'Venice Web Proxy (TCP'
+$DefaultModel = 'deepseek-v4-1-flash-uncensored'
 $Interactive = -not $Yes
 
-# ------------------------------------------------------------------ helpers
+# ------------------------------------------------------------------ look and feel
 
-function Say([string]$Text = '') { Write-Host $Text }
-function Note([string]$Text) { Write-Host $Text -ForegroundColor Cyan }
-function Warn([string]$Text) { Write-Host "warning: $Text" -ForegroundColor Yellow }
+function Say([string]$Text = '') { Write-Host "  $Text" }
+function Dim([string]$Text) { Write-Host "  $Text" -ForegroundColor DarkGray }
+function Ok([string]$Text) { Write-Host '  [ok] ' -ForegroundColor Green -NoNewline; Write-Host $Text }
+function Warn([string]$Text) { Write-Host '  [!]  ' -ForegroundColor Yellow -NoNewline; Write-Host $Text -ForegroundColor Yellow }
 function Fail([string]$Text) { throw $Text }
 
+function Banner {
+  Write-Host ''
+  Write-Host '  ==========================================================' -ForegroundColor DarkCyan
+  Write-Host '     Venice Web Proxy' -ForegroundColor Cyan
+  Write-Host '     your venice.ai models in Open WebUI, Jan, OpenCode, Codex' -ForegroundColor DarkCyan
+  Write-Host '  ==========================================================' -ForegroundColor DarkCyan
+}
+
+function Step([string]$Number, [string]$Title) {
+  Write-Host ''
+  Write-Host "  [$Number] " -ForegroundColor Cyan -NoNewline
+  Write-Host $Title -ForegroundColor White
+}
+
+function Option([string]$Key, [string]$Text, [string]$Hint = '') {
+  Write-Host "    $Key) " -ForegroundColor Cyan -NoNewline
+  Write-Host $Text -NoNewline
+  if ($Hint) { Write-Host "  $Hint" -ForegroundColor DarkGray } else { Write-Host '' }
+}
+
 function Ask([string]$Prompt, [string]$Default = '') {
-  $answer = Read-Host $Prompt
+  Write-Host "  > $Prompt" -ForegroundColor White -NoNewline
+  if ($Default) { Write-Host " [$Default]" -ForegroundColor DarkGray -NoNewline }
+  Write-Host ': ' -NoNewline
+  $answer = Read-Host
   if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
   return $answer.Trim()
 }
 
 function AskYesNo([string]$Prompt, [bool]$Default) {
-  $hint = if ($Default) { '[Y/n]' } else { '[y/N]' }
-  $answer = Read-Host "$Prompt $hint"
+  $hint = if ($Default) { 'Y/n' } else { 'y/N' }
+  Write-Host "  > $Prompt" -ForegroundColor White -NoNewline
+  Write-Host " [$hint]: " -ForegroundColor DarkGray -NoNewline
+  $answer = Read-Host
   if ([string]::IsNullOrWhiteSpace($answer)) { return $Default }
   return $answer.Trim().ToLower().StartsWith('y')
 }
 
 function AskSecret([string]$Prompt) {
-  $secure = Read-Host $Prompt -AsSecureString
+  Write-Host "  > $Prompt" -ForegroundColor White -NoNewline
+  Write-Host ': ' -NoNewline
+  $secure = Read-Host -AsSecureString
   $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr).Trim() }
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
-# Runs node without turning its stderr lines into PowerShell errors.
+# Runs node and shows its lines dimmed, without their timestamps. Returns
+# only the exit code (node's stderr never becomes a PowerShell error).
 function Invoke-Node {
   param([string[]]$Arguments, [string]$InputText = $null)
   $previous = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    # Out-Host: node's output is shown, not returned along with the exit code
-    if ($null -ne $InputText) { $InputText | & $script:NodeExe @Arguments | Out-Host }
-    else { & $script:NodeExe @Arguments | Out-Host }
+    if ($null -ne $InputText) { $lines = $InputText | & $script:NodeExe @Arguments 2>&1 }
+    else { $lines = & $script:NodeExe @Arguments 2>&1 }
+    foreach ($line in $lines) {
+      $text = if ($line -is [Management.Automation.ErrorRecord]) { $line.Exception.Message } else { [string]$line }
+      $text = ($text -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z\s+', '').TrimEnd()
+      if ($text) { Dim "  $text" }
+    }
     return $LASTEXITCODE
   } finally { $ErrorActionPreference = $previous }
 }
@@ -157,16 +192,13 @@ function Set-Settings([bool]$AskQuestions) {
 
   if ($AskQuestions -and $Interactive -and -not $ListenHost -and -not $Public) {
     $default = if (Test-Loopback $script:HostValue) { '1' } else { '2' }
-    Say ''
-    Say 'Who will use the proxy?'
-    Say '  1) only this computer'
-    Say '  2) other computers too (another PC, a phone, a server running Open WebUI...);'
-    Say '     it is then protected by an API key'
-    $choice = Ask "Choose [$default]" $default
+    Option '1' 'Only this computer' '(simplest)'
+    Option '2' 'Other devices too' '(another PC, a phone, a server running Open WebUI; protected by an API key)'
+    $choice = Ask 'Choose' $default
     if ($choice -eq '2') { if (Test-Loopback $script:HostValue) { $script:HostValue = '0.0.0.0' } } else { $script:HostValue = '127.0.0.1' }
-  }
-  if ($AskQuestions -and $Interactive -and $Port -le 0) {
-    $script:PortValue = Ask "Port [$($script:PortValue)]" $script:PortValue
+    $script:PortValue = Ask 'Port (Enter keeps it)' $script:PortValue
+  } elseif ($AskQuestions -and $Interactive -and $Port -le 0) {
+    $script:PortValue = Ask 'Port (Enter keeps it)' $script:PortValue
   }
   $portNumber = 0
   if (-not [int]::TryParse($script:PortValue, [ref]$portNumber) -or $portNumber -lt 1 -or $portNumber -gt 65535) { Fail "not a port: $($script:PortValue)" }
@@ -188,6 +220,8 @@ function Set-Settings([bool]$AskQuestions) {
     Warn "listening on $($script:HostValue) without an API key: anyone who reaches port $($script:PortValue) uses your Venice account"
   }
   Write-Settings $script:HostValue $script:PortValue $script:KeyValue
+  if (Test-Loopback $script:HostValue) { Ok "for this computer only, port $($script:PortValue)" }
+  else { Ok "for other devices too, port $($script:PortValue), with an API key" }
 }
 
 # ------------------------------------------------------------------ proxy process and autostart
@@ -232,20 +266,48 @@ function Register-Autostart {
   $link.Save()
 }
 
+function Test-Autostart { return (Test-Path $StartupLink) }
+
+function Disable-Autostart { if (Test-Path $StartupLink) { Remove-Item $StartupLink -Force } }
+
+# Asked at install time: most people never read about the Startup folder, so
+# say what it is and where to turn it off.
+function Set-Autostart([bool]$AskQuestions, [bool]$WasInstalled) {
+  if ($NoAutostart) { $enable = $false }
+  elseif ($AskQuestions -and $Interactive) {
+    Say 'The proxy can start by itself, hidden, every time you sign in to Windows.'
+    Dim 'It is a shortcut in your Startup folder (no administrator); you can turn it off'
+    Dim 'later in the Start menu ("Venice Web Proxy") or in Task Manager > Startup apps.'
+    $enable = AskYesNo 'Start it by itself when you sign in to Windows?' $true
+  }
+  elseif ($WasInstalled) { $enable = Test-Autostart }
+  else { $enable = $true }
+  if ($enable) { Register-Autostart; Ok 'starts by itself when you sign in to Windows' }
+  else { Disable-Autostart; Ok 'does not start with Windows: open "Venice Web Proxy" in the Start menu and pick "Restart the proxy" to start it' }
+}
+
 function Start-Proxy {
   Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', "`"$Launcher`"")
 }
 
 function Wait-Proxy {
-  $address = if ($script:HostValue -eq '0.0.0.0' -or $script:HostValue -eq '::') { '127.0.0.1' } else { $script:HostValue }
+  $portValue = Get-Setting 'VENICE_WEB_PORT'; if (-not $portValue) { $portValue = '3456' }
+  $hostValue = Get-Setting 'VENICE_WEB_HOST'
+  $address = if (-not $hostValue -or $hostValue -eq '0.0.0.0' -or $hostValue -eq '::') { '127.0.0.1' } else { $hostValue }
   for ($i = 0; $i -lt 15; $i++) {
     try {
-      $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://${address}:$($script:PortValue)/health"
+      $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://${address}:$portValue/health"
       if ($response.StatusCode -eq 200) { return $true }
     } catch {}
     Start-Sleep -Seconds 1
   }
   return $false
+}
+
+function Restart-Proxy {
+  Stop-Proxy
+  Start-Proxy
+  if (Wait-Proxy) { Ok 'the proxy is running' } else { Warn "the proxy does not answer yet; see the log: $LogFile" }
 }
 
 function New-StartMenuShortcut {
@@ -261,18 +323,30 @@ function New-StartMenuShortcut {
 # Windows Firewall asks the first time node listens on the network; a rule
 # made here (with one administrator prompt) avoids that and limits it to the port.
 function Add-FirewallRule {
-  $rule = "Venice Web Proxy (TCP $($script:PortValue))"
+  $rule = "$FirewallPrefix $($script:PortValue))"
   if (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) { return }
-  if ($Interactive -and -not (AskYesNo "Allow other computers through the Windows firewall on port $($script:PortValue)? (asks for administrator approval)" $true)) {
-    Say "Windows may ask about it the first time the proxy runs: answer Allow."
+  if ($Interactive -and -not (AskYesNo "Let other devices through the Windows firewall on port $($script:PortValue)? (one administrator prompt)" $true)) {
+    Dim 'Windows may ask about it the first time the proxy runs: answer Allow.'
     return
   }
   $command = "New-NetFirewallRule -DisplayName '$rule' -Direction Inbound -Protocol TCP -LocalPort $($script:PortValue) -Action Allow -Profile Any | Out-Null"
   try {
     Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', $command)
-    Say "firewall: port $($script:PortValue) open (the API key protects it)"
+    Ok "firewall: port $($script:PortValue) open (the API key protects it)"
   } catch {
-    Warn "the firewall rule was not added; Windows asks the first time the proxy runs"
+    Warn 'the firewall rule was not added; Windows asks the first time the proxy runs'
+  }
+}
+
+function Remove-FirewallRules {
+  $rules = @(Get-NetFirewallRule -DisplayName "$FirewallPrefix*" -ErrorAction SilentlyContinue)
+  if (-not $rules.Count) { return }
+  if ($Interactive -and -not (AskYesNo 'Remove the firewall rule too? (one administrator prompt)' $true)) { return }
+  try {
+    Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', "Remove-NetFirewallRule -DisplayName '$FirewallPrefix*'")
+    Ok 'firewall rule removed'
+  } catch {
+    Warn 'the firewall rule stays: remove "Venice Web Proxy" in Windows Defender Firewall'
   }
 }
 
@@ -287,30 +361,71 @@ function Get-Account {
   return ''
 }
 
-function Invoke-SignIn {
+function Get-Browsers {
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $json = (& $script:NodeExe (Join-Path $InstallDir 'src\login.mjs') --list-browsers 2>$null) -join ''
+    # piping enumerates the array (5.1's ConvertFrom-Json returns it as one object)
+    return @(($json | ConvertFrom-Json) | ForEach-Object { $_ })
+  } catch { return @() } finally { $ErrorActionPreference = $previous }
+}
+
+function SignIn-Window($Browser) {
   Say ''
-  Note 'Sign in to venice.ai'
-  Say 'The proxy uses your venice.ai login cookie. To copy it, in Chrome or Edge on any'
-  Say 'computer where you are signed in to venice.ai:'
-  Say '  1. open https://venice.ai and press F12 (developer tools)'
+  Say "A $($Browser.label) window opens on venice.ai. Sign in there as usual"
+  Say '(Google, e-mail code, ...). It closes by itself once you are signed in.'
+  Dim 'It is a separate window with its own profile: your normal browser is not touched.'
+  $code = Invoke-Node -Arguments @((Join-Path $InstallDir 'src\login.mjs'), '--window', $Browser.id)
+  return ($code -eq 0)
+}
+
+function SignIn-Paste {
+  Say ''
+  Say 'Copy the login cookie from a browser where you are signed in to venice.ai:'
+  Say '  1. open https://venice.ai in Chrome or Edge and press F12'
   Say '  2. open the Network tab and press F5 to reload the page'
   Say '  3. type clerk in the filter box and click one of the requests'
-  Say '  4. under Headers > Request Headers, find "cookie", right-click its value,'
-  Say '     Copy value. It contains __client=...'
-  Say '  5. in the same list, copy the value of "user-agent" too'
-  Say 'The cookie is your login: paste it only here and never share it.'
-  Say ''
+  Say '  4. under Headers > Request Headers, right-click the value of "cookie" > Copy value'
+  Say '  5. copy the value of "user-agent" from the same list too'
+  Dim 'The whole cookie line, or only the __client value, both work.'
+  Warn 'The cookie is your login: paste it only here and never share it.'
   for ($attempt = 1; $attempt -le 3; $attempt++) {
-    $cookie = AskSecret 'Paste the cookie (it stays hidden), then Enter'
-    if (-not $cookie) { Say 'nothing pasted'; continue }
-    $agent = Ask 'Paste the user-agent (or Enter for a recent Chrome on Windows)' ''
+    $cookie = AskSecret 'Paste the cookie (it stays hidden)'
+    if (-not $cookie) { Dim 'nothing pasted'; continue }
+    $agent = Ask 'Paste the user-agent (Enter: a recent Chrome on Windows)' ''
     $arguments = @((Join-Path $InstallDir 'src\login.mjs'), '--cookie', '-')
     if ($agent) { $arguments += @('--ua', $agent) }
     $code = Invoke-Node -Arguments $arguments -InputText $cookie
     if ($code -eq 0) { return $true }
-    Say 'That did not work. Copy the cookie again from a fresh request and retry.'
+    Warn 'That did not work. Copy the cookie again from a fresh request and retry.'
   }
   return $false
+}
+
+function Invoke-SignIn {
+  $browsers = @(Get-Browsers)
+  $ok = $false
+  if ($browsers.Count) {
+    Option '1' 'Sign in with a browser window' '(recommended)'
+    Option '2' 'Paste the login cookie' '(advanced, or a browser on another computer)'
+    if ((Ask 'Choose' '1') -ne '2') {
+      $browser = $browsers[0]
+      if ($browsers.Count -gt 1) {
+        Say 'Which browser?'
+        for ($i = 0; $i -lt $browsers.Count; $i++) { Option "$($i + 1)" $browsers[$i].label }
+        $pick = 0
+        if ([int]::TryParse((Ask 'Choose' '1'), [ref]$pick) -and $pick -ge 1 -and $pick -le $browsers.Count) { $browser = $browsers[$pick - 1] }
+      }
+      $ok = SignIn-Window $browser
+      if (-not $ok -and (AskYesNo 'That did not work. Paste the cookie instead?' $true)) { $ok = SignIn-Paste }
+    } else { $ok = SignIn-Paste }
+  } else {
+    Dim 'No Edge, Chrome or Brave found here, so the cookie is copied by hand.'
+    $ok = SignIn-Paste
+  }
+  if ($ok) { Ok "signed in as $(Get-Account)" } else { Warn 'not signed in yet: open "Venice Web Proxy" in the Start menu and pick "Sign in again"' }
+  return $ok
 }
 
 # ------------------------------------------------------------------ report
@@ -319,35 +434,37 @@ function Show-Details {
   $hostValue = Get-Setting 'VENICE_WEB_HOST'; if (-not $hostValue) { $hostValue = '127.0.0.1' }
   $portValue = Get-Setting 'VENICE_WEB_PORT'; if (-not $portValue) { $portValue = '3456' }
   $keyValue = Get-Setting 'VENICE_WEB_API_KEY'
-  Say ''
-  Note 'How to connect'
-  if (Test-Loopback $hostValue) {
-    Say "  Base URL:  http://127.0.0.1:$portValue/v1   (this computer only)"
-  } else {
-    Say "  Base URL:  http://<this PC's address>:$portValue/v1"
-    $addresses = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' }
-    foreach ($address in $addresses) { Say "             http://$($address.IPAddress):$portValue/v1   ($($address.InterfaceAlias))" }
-  }
-  if ($keyValue) { Say "  API key:   $keyValue" } else { Say '  API key:   none needed (type anything if the app insists)' }
-  Say '  Models:    for example deepseek-v4-1-flash-uncensored (full list: <base URL>/models)'
   $account = Get-Account
-  if ($account) { Say "  Account:   $account" } else { Say '  Account:   NOT signed in yet: open "Venice Web Proxy" in the Start menu, Sign in again' }
-  if (-not (Test-Loopback $hostValue)) {
-    Say ''
-    Say 'Plain HTTP: on a network you do not trust, the key and the chats can be read on the way.'
+  Write-Host ''
+  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  Write-Host '   Put these into your app (Open WebUI, Jan, OpenCode, ...)' -ForegroundColor Green
+  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  if (Test-Loopback $hostValue) {
+    Write-Host '   Base URL  ' -ForegroundColor DarkGray -NoNewline; Write-Host "http://127.0.0.1:$portValue/v1" -ForegroundColor White
+  } else {
+    $addresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' })
+    Write-Host '   Base URL  ' -ForegroundColor DarkGray -NoNewline; Write-Host "http://127.0.0.1:$portValue/v1" -ForegroundColor White -NoNewline; Write-Host '   (on this PC)' -ForegroundColor DarkGray
+    foreach ($address in $addresses) {
+      Write-Host '             ' -NoNewline; Write-Host "http://$($address.IPAddress):$portValue/v1" -ForegroundColor White -NoNewline; Write-Host "   (other devices, $($address.InterfaceAlias))" -ForegroundColor DarkGray
+    }
   }
-  Say ''
-  Say "Settings: $EnvFile"
-  Say "Log:      $LogFile"
-  Say 'Manage:   Start menu > Venice Web Proxy (or run this installer again)'
+  Write-Host '   API key   ' -ForegroundColor DarkGray -NoNewline
+  if ($keyValue) { Write-Host $keyValue -ForegroundColor White } else { Write-Host 'none needed (type anything if the app insists)' -ForegroundColor White }
+  Write-Host '   Model     ' -ForegroundColor DarkGray -NoNewline; Write-Host "$DefaultModel" -ForegroundColor White -NoNewline; Write-Host '   (all: <base URL>/models)' -ForegroundColor DarkGray
+  Write-Host '   Account   ' -ForegroundColor DarkGray -NoNewline
+  if ($account) { Write-Host $account -ForegroundColor White } else { Write-Host 'not signed in yet' -ForegroundColor Yellow }
+  Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
+  if (-not (Test-Loopback $hostValue)) { Dim 'Plain HTTP: on a network you do not trust, the key and the chats can be read on the way.' }
+  if (Test-Autostart) { Dim 'It runs in the background and starts by itself when you sign in to Windows.' }
+  else { Dim 'It runs in the background until you sign out; it does not start with Windows.' }
+  Dim 'Manage it from the Start menu: "Venice Web Proxy".'
   if ($keyValue -and $Interactive) {
-    if (AskYesNo 'Copy the API key to the clipboard?' $true) { Set-Clipboard -Value $keyValue; Say 'API key copied: paste it into your app (Ctrl+V)' }
-    else { Say 'not copied' }
+    if (AskYesNo 'Copy the API key to the clipboard?' $true) { Set-Clipboard -Value $keyValue; Ok 'API key copied: paste it into your app with Ctrl+V' }
   }
 }
 
 function Show-Log {
-  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 } else { Say "no log yet ($LogFile)" }
+  if (Test-Path $LogFile) { Get-Content $LogFile -Tail 40 } else { Dim "no log yet ($LogFile)" }
 }
 
 function Remove-Proxy([bool]$RemoveData) {
@@ -359,28 +476,28 @@ function Remove-Proxy([bool]$RemoveData) {
   if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force }
   if ($RemoveData) {
     if (Test-Path $ConfigDir) { Remove-Item $ConfigDir -Recurse -Force }
-    Say "removed $InstallDir and $ConfigDir (sign-in, settings, log)"
+    Ok "removed $InstallDir and $ConfigDir (sign-in, settings, log)"
   } else {
-    Say "removed $InstallDir (sign-in and settings kept in $ConfigDir)"
+    Ok "removed $InstallDir (sign-in and settings kept in $ConfigDir)"
   }
-  Say 'The firewall rule, if one was added, stays: remove "Venice Web Proxy" in Windows Defender Firewall.'
+  Remove-FirewallRules
 }
 
 # ------------------------------------------------------------------ steps
 
 function Install-Node {
   $major = Get-NodeMajor
-  if ($major -ge 22) { return }
-  if ($major -gt 0) { Say "Node.js $major is installed; the proxy needs 22 or newer." } else { Say 'The proxy needs Node.js (22 or newer), which is not installed.' }
+  if ($major -ge 22) { Ok "Node.js $major"; return }
+  if ($major -gt 0) { Say "Node.js $major is installed; the proxy needs 22 or newer." } else { Say 'The proxy needs Node.js (22 or newer), which is not installed yet.' }
   $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
   if (-not $winget) { Fail 'install Node.js LTS from https://nodejs.org, then run this installer again' }
-  if ($Interactive -and -not (AskYesNo 'Install the current Node.js LTS now with winget?' $true)) { Fail 'Node.js 22 or newer is required' }
-  Say 'installing Node.js LTS (this can take a minute; Windows may ask for approval)...'
-  & $winget.Source install --exact --id OpenJS.NodeJS.LTS --source winget --accept-source-agreements --accept-package-agreements
+  if ($Interactive -and -not (AskYesNo 'Install the current Node.js LTS now?' $true)) { Fail 'Node.js 22 or newer is required' }
+  Dim 'installing Node.js LTS with winget (a minute or two; Windows may ask for approval)...'
+  & $winget.Source install --exact --id OpenJS.NodeJS.LTS --source winget --accept-source-agreements --accept-package-agreements | Out-Host
   Refresh-Path
   $major = Get-NodeMajor
   if ($major -lt 22) { Fail 'Node.js 22 or newer is still not available; install the LTS from https://nodejs.org and run this again (a new PowerShell window may be needed)' }
-  Say "Node.js $major installed"
+  Ok "Node.js $major installed"
 }
 
 function Get-Source {
@@ -394,7 +511,7 @@ function Get-Source {
   New-Item -ItemType Directory -Force -Path $temp | Out-Null
   $script:TempDir = $temp
   $zip = Join-Path $temp 'code.zip'
-  Say 'downloading the latest version...'
+  Dim 'downloading the latest version...'
   Invoke-WebRequest -UseBasicParsing -Uri $RepoZip -OutFile $zip
   Expand-Archive -Path $zip -DestinationPath $temp -Force
   $folder = Get-ChildItem -Path $temp -Directory | Select-Object -First 1
@@ -403,14 +520,15 @@ function Get-Source {
 }
 
 function Test-Cloudflare([string]$Source) {
-  if ($SkipCheck) { return }
-  Say 'checking whether Cloudflare lets this computer reach Venice...'
+  if ($SkipCheck) { Dim 'skipped (-SkipCheck)'; return }
   $code = Invoke-Node -Arguments @((Join-Path $Source 'src\preflight.mjs'))
+  if ($code -eq 0) { Ok 'Venice answers from this internet connection'; return }
   if ($code -eq 1) {
+    Warn 'Cloudflare blocks this internet connection: the proxy cannot work from here.'
     if ($Interactive -and (AskYesNo 'Install anyway?' $false)) { return }
     Fail 'nothing was installed (-SkipCheck installs anyway)'
   }
-  if ($code -ne 0) { Say 'the check was inconclusive; continuing' }
+  Warn 'the check was inconclusive; continuing'
 }
 
 function Copy-Code([string]$Source) {
@@ -422,72 +540,96 @@ function Copy-Code([string]$Source) {
     if (Test-Path $to) { Remove-Item $to -Recurse -Force }
     Copy-Item $from $to -Recurse -Force
   }
-  Say "installed the code in $InstallDir"
+  Ok "installed in $InstallDir"
 }
 
 function Invoke-Sync {
   $opencode = Get-Command opencode -ErrorAction SilentlyContinue
   if (-not $opencode -and -not (Test-Path $OpenCodeConfig)) { return }
-  Invoke-Node -Arguments @((Join-Path $InstallDir 'src\sync.mjs'), '--config', $OpenCodeConfig) | Out-Null
-  Say 'OpenCode: provider venice-web written (restart OpenCode to see it)'
+  $code = Invoke-Node -Arguments @((Join-Path $InstallDir 'src\sync.mjs'), '--config', $OpenCodeConfig)
+  if ($code -eq 0) { Ok 'OpenCode: models added (restart OpenCode to see them)' }
 }
 
 function Install-All([bool]$AskQuestions, [bool]$ForceLogin) {
+  Banner
+  Step '1/6' 'Node.js'
   Install-Node
   if (-not (Get-Command curl.exe -ErrorAction SilentlyContinue)) { Fail 'curl.exe is missing (it ships with Windows 10 1803 and later)' }
+  Step '2/6' 'Download'
   $source = Get-Source
-  if ($AskQuestions) { Test-Cloudflare $source }
+  Step '3/6' 'Can this connection reach Venice?'
+  if ($AskQuestions) { Test-Cloudflare $source } else { Dim 'checked at install time' }
   Stop-Proxy
+  $wasInstalled = Test-Path (Join-Path $InstallDir 'src\proxy.mjs')
   Copy-Code $source
   New-Item -ItemType Directory -Force -Path $ConfigDir | Out-Null
+  Step '4/6' 'Who will use the proxy?'
   Set-Settings $AskQuestions
-
-  $signedIn = [bool](Get-Account)
-  if ($ForceLogin -or -not $signedIn) {
-    if ($Interactive) { $signedIn = Invoke-SignIn } else { Warn 'not signed in: run the installer again without -Yes to paste the cookie' }
-  }
-
+  Step '5/6' 'Sign in to venice.ai'
+  $account = Get-Account
+  if ($ForceLogin -or -not $account) {
+    if ($Interactive) { Invoke-SignIn | Out-Null } else { Warn 'not signed in: run the installer again without -Yes' }
+  } else { Ok "signed in as $account" }
+  Step '6/6' 'Start'
   Invoke-Sync
   Write-Launcher
-  if ($NoAutostart) { if (Test-Path $StartupLink) { Remove-Item $StartupLink -Force } }
-  else { Register-Autostart; Say 'starts in the background when you sign in to Windows' }
+  Set-Autostart $AskQuestions $wasInstalled
   if (-not (Test-Loopback $script:HostValue)) { Add-FirewallRule }
   New-StartMenuShortcut
-  Start-Proxy
-  if (Wait-Proxy) { Say 'the proxy is running' } else { Warn "the proxy does not answer yet; see the log: $LogFile" }
+  Ok 'Start menu: "Venice Web Proxy" (update, sign in again, settings, log, uninstall)'
+  Restart-Proxy
   Show-Details
 }
 
 function Show-Menu {
   $account = Get-Account
-  Say ''
-  Note "Venice Web Proxy is installed in $InstallDir"
-  Say "  account: $(if ($account) { $account } else { 'not signed in' })   address: $(Get-Setting 'VENICE_WEB_HOST'):$(Get-Setting 'VENICE_WEB_PORT')"
-  Say ''
-  Say '  1) Update to the latest version and restart (keeps the sign-in and the settings)'
-  Say '  2) Sign in again'
-  Say '  3) Change who can use it (this computer / other computers, port, API key)'
-  Say '  4) Show how to connect, and run the checks'
-  Say '  5) Show the end of the log'
-  Say '  6) Restart the proxy'
-  Say '  7) Uninstall'
-  Say '  0) Quit'
-  switch (Ask 'Choose [4]' '4') {
-    '1' { Install-All $false $false }
-    '2' { if (Invoke-SignIn) { Stop-Proxy; Start-Proxy; Say "signed in as $(Get-Account)" } }
+  Banner
+  Write-Host ''
+  Write-Host '   Account    ' -ForegroundColor DarkGray -NoNewline
+  if ($account) { Write-Host $account -ForegroundColor White } else { Write-Host 'not signed in' -ForegroundColor Yellow }
+  Write-Host '   Address    ' -ForegroundColor DarkGray -NoNewline; Write-Host "$(Get-Setting 'VENICE_WEB_HOST'):$(Get-Setting 'VENICE_WEB_PORT')" -ForegroundColor White
+  Write-Host '   Running    ' -ForegroundColor DarkGray -NoNewline
+  if (Wait-ProxyOnce) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
+  $autostart = Test-Autostart
+  Write-Host '   Autostart  ' -ForegroundColor DarkGray -NoNewline
+  if ($autostart) { Write-Host 'yes' -ForegroundColor Green } else { Write-Host 'no' -ForegroundColor Yellow }
+  Write-Host ''
+  Option '1' 'Show how to connect your apps'
+  Option '2' 'Sign in again'
+  Option '3' 'Change who can use it' '(this computer / other devices, port, API key)'
+  Option '4' 'Update to the latest version' '(keeps the sign-in and the settings)'
+  Option '5' 'Restart the proxy'
+  if ($autostart) { Option '6' 'Stop starting it with Windows' } else { Option '6' 'Start it by itself when I sign in to Windows' }
+  Option '7' 'Show the end of the log'
+  Option '8' 'Run the checks'
+  Option '9' 'Uninstall'
+  Option '0' 'Quit'
+  switch (Ask 'Choose' '1') {
+    '1' { Show-Details }
+    '2' { if (Invoke-SignIn) { Restart-Proxy } }
     '3' {
       Set-Settings $true
       if (-not (Test-Loopback $script:HostValue)) { Add-FirewallRule }
-      Invoke-Sync; Stop-Proxy; Start-Proxy; Show-Details
+      Invoke-Sync; Restart-Proxy; Show-Details
     }
-    '4' { Show-Details; Say ''; Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
-    '5' { Show-Log }
-    '6' { Stop-Proxy; Start-Proxy; Say 'restarted' }
-    '7' {
+    '4' { Install-All $false $false }
+    '5' { Restart-Proxy }
+    '6' {
+      if ($autostart) { Disable-Autostart; Ok 'it no longer starts with Windows (it keeps running until you sign out)' }
+      else { Register-Autostart; Ok 'it starts by itself when you sign in to Windows' }
+    }
+    '7' { Show-Log }
+    '8' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
+    '9' {
       if (AskYesNo 'Remove the proxy?' $false) { Remove-Proxy (AskYesNo 'Also delete the sign-in, settings and log?' $false) }
     }
     default { }
   }
+}
+
+function Wait-ProxyOnce {
+  $portValue = Get-Setting 'VENICE_WEB_PORT'; if (-not $portValue) { $portValue = '3456' }
+  try { return ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://127.0.0.1:$portValue/health").StatusCode -eq 200) } catch { return $false }
 }
 
 function Main {
@@ -506,9 +648,9 @@ try {
   Main
 } catch {
   Write-Host ''
-  Write-Host "error: $($_.Exception.Message)" -ForegroundColor Red
+  Write-Host "  error: $($_.Exception.Message)" -ForegroundColor Red
 } finally {
   if ($script:TempDir -and (Test-Path $script:TempDir)) { Remove-Item $script:TempDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
-# Opened from the Start menu shortcut: keep the window until a key is pressed.
-if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost') { Read-Host 'Press Enter to close' | Out-Null }
+# Opened from the Start menu shortcut: keep the window until Enter.
+if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost') { Write-Host ''; Read-Host '  Press Enter to close' | Out-Null }

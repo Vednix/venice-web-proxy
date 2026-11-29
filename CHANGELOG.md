@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **Sign in with a browser window.** `login.mjs --window [edge|chrome|brave|chromium]`
+  opens a separate window of an installed Chromium browser with a temporary
+  profile, waits until the user has signed in to venice.ai, and takes the
+  `__client` cookie and the real user agent over the DevTools protocol
+  (Node's built-in WebSocket; the profile is deleted afterwards). This works
+  on Windows, where Chrome's app-bound cookie encryption rules out reading
+  the user's own profile, and gives the proxy a Venice session of its own.
+  Both installers offer it first; `--list-browsers` prints what was found.
+
+- **Windows installer, second round.** Numbered, coloured steps; the sign-in
+  choice (browser window or pasted cookie, and which browser); a question
+  whether to start with Windows, with a menu item to turn it on or off; the
+  connection details show whether it does.
+
+- **Linux user agent.** Reading the cookie from a browser on Linux now builds
+  the user agent from that browser's real version (`--version`) instead of a
+  fixed Chrome 131.
+
 - **Windows installer.** `irm …/install.ps1 | iex` installs Node.js LTS with
   winget when it is missing (or older than 22), checks Cloudflare, asks the
   same questions as install.sh, takes the pasted cookie hidden, writes the

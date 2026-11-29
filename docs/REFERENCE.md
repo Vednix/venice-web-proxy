@@ -35,6 +35,8 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/login.mjs` | (re)read the browser cookie and store the session (macOS, Linux) |
 | `node src/login.mjs --browser brave` | pick a browser explicitly |
 | `node src/login.mjs --cookie - --ua "Mozilla/5.0 …"` | sign in with a cookie copied from another browser, pasted on stdin (also `--cookie "__client=…"`) |
+| `node src/login.mjs --window [edge\|chrome\|brave\|chromium]` | open a separate browser window with a temporary profile, sign in there; cookie and user agent are taken from it (any OS with a desktop; `VENICE_WEB_BROWSER` names another Chromium browser) |
+| `node src/login.mjs --list-browsers` | the browsers `--window` can use, as JSON |
 | `node src/sync.mjs` | add/update the OpenCode provider |
 | `node src/sync.mjs --default` | also set `model` and `small_model` |
 | `node src/sync.mjs --remove` | remove the provider again |

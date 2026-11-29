@@ -18,10 +18,10 @@ import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 
 export const BROWSERS = {
-  brave: { mac: 'BraveSoftware/Brave-Browser', linux: 'BraveSoftware/Brave-Browser', app: '/Applications/Brave Browser.app', keychain: 'Brave Safe Storage', secret: ['application', 'brave'], label: 'Brave' },
-  chrome: { mac: 'Google/Chrome', linux: 'google-chrome', app: '/Applications/Google Chrome.app', keychain: 'Chrome Safe Storage', secret: ['application', 'chrome'], label: 'Chrome' },
-  edge: { mac: 'Microsoft Edge', linux: 'microsoft-edge', app: '/Applications/Microsoft Edge.app', keychain: 'Microsoft Edge Safe Storage', secret: ['application', 'chrome'], label: 'Edge' },
-  chromium: { mac: 'Chromium', linux: 'chromium', app: '/Applications/Chromium.app', keychain: 'Chromium Safe Storage', secret: ['application', 'chromium'], label: 'Chromium' },
+  brave: { mac: 'BraveSoftware/Brave-Browser', linux: 'BraveSoftware/Brave-Browser', bin: ['brave-browser', 'brave'], app: '/Applications/Brave Browser.app', keychain: 'Brave Safe Storage', secret: ['application', 'brave'], label: 'Brave' },
+  chrome: { mac: 'Google/Chrome', linux: 'google-chrome', bin: ['google-chrome', 'google-chrome-stable'], app: '/Applications/Google Chrome.app', keychain: 'Chrome Safe Storage', secret: ['application', 'chrome'], label: 'Chrome' },
+  edge: { mac: 'Microsoft Edge', linux: 'microsoft-edge', bin: ['microsoft-edge', 'microsoft-edge-stable'], app: '/Applications/Microsoft Edge.app', keychain: 'Microsoft Edge Safe Storage', secret: ['application', 'chrome'], label: 'Edge' },
+  chromium: { mac: 'Chromium', linux: 'chromium', bin: ['chromium', 'chromium-browser'], app: '/Applications/Chromium.app', keychain: 'Chromium Safe Storage', secret: ['application', 'chromium'], label: 'Chromium' },
 }
 
 const COOKIE_HOSTS = ['.clerk.venice.ai', 'clerk.venice.ai']
@@ -81,6 +81,34 @@ function decrypt(value, key) {
   return out.toString('utf8')
 }
 
+const LINUX_FALLBACK_MAJOR = '142'
+
+/**
+ * The Chromium major version in `<browser> --version` output, or null:
+ * "Google Chrome 142.0.7444.59", "Chromium 141.0.7390.65 snap",
+ * "Microsoft Edge 142.0.3595.65", "Brave Browser 142.1.84.132".
+ */
+export function chromeMajor(versionText) {
+  const match = /(\d{2,3})\.\d+\.\d+(?:\.\d+)?/.exec(String(versionText ?? ''))
+  return match ? match[1] : null
+}
+
+export function linuxUserAgent(major) {
+  return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major || LINUX_FALLBACK_MAJOR}.0.0.0 Safari/537.36`
+}
+
+function linuxBrowserMajor(browser) {
+  for (const bin of browser.bin ?? []) {
+    try {
+      const major = chromeMajor(execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }))
+      if (major) return major
+    } catch {
+      /* not installed under this name */
+    }
+  }
+  return null
+}
+
 function browserUserAgent(browser) {
   if (process.platform === 'darwin') {
     const plist = path.join(browser.app, 'Contents', 'Info.plist')
@@ -90,7 +118,8 @@ function browserUserAgent(browser) {
       return `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
     }
   }
-  return 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+  // Linux: the installed browser's real version, so the user agent is not years old
+  return linuxUserAgent(linuxBrowserMajor(browser))
 }
 
 function readFromBrowser(name, profile) {

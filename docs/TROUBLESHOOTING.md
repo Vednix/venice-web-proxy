@@ -33,6 +33,7 @@ The session cookie is stale, was rotated by a fresh browser login, or Cloudflare
 
 ```sh
 node src/login.mjs           # re-read the cookie from the browser
+node src/login.mjs --window    # or: sign in again in a separate browser window
 launchctl kickstart -k gui/$(id -u)/ai.opencode.venice-web   # macOS: restart the service
 systemctl --user restart ai.opencode.venice-web               # Linux
 ```
@@ -45,7 +46,7 @@ Logging out of venice.ai in the browser invalidates `__client` - sign in again, 
 
 ## Windows: the proxy does not answer
 
-Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\opencode\venice-web\proxy.log`. *Restart the proxy* in the same menu starts it again. The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there, it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
+Open **Venice Web Proxy** in the Start menu and pick *Show the end of the log*, or read `%USERPROFILE%\.config\opencode\venice-web\proxy.log`. *Restart the proxy* in the same menu starts it again. The proxy starts at sign-in from a shortcut in the Startup folder (Task Manager > Startup apps lists it as `Venice Web Proxy`); if it was disabled there or turned off in the menu (*Stop starting it with Windows*), it does not start with Windows. If another device cannot connect, check that Windows Defender Firewall has a `Venice Web Proxy (TCP 3456)` rule (the installer offers to add one).
 
 ## `403` "Attention Required!" / the installer says BLOCKED
 

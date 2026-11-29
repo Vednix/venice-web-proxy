@@ -384,18 +384,31 @@ sign_in() {
   if [ "$1" = missing ] && signed_in_as >/dev/null; then return 0; fi
 
   if [ "$TTY" = 1 ]; then
-    default=1
-    if [ "$(uname -s)" = "Linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then default=2; fi
+    desktop=1
+    if [ "$(uname -s)" = "Linux" ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then desktop=0; fi
+    window=0
+    if [ "$desktop" = 1 ] && [ "$(node "$INSTALL_DIR/src/login.mjs" --list-browsers 2>/dev/null || echo '[]')" != "[]" ]; then window=1; fi
+    if [ "$window" = 1 ]; then default=1; elif [ "$desktop" = 1 ]; then default=2; else default=3; fi
     say ""
     say "Sign in to venice.ai:"
-    say "  1) read the cookie from a browser on this computer (Brave, Chrome, Edge, Chromium)"
-    say "  2) paste the cookie from a browser on another computer (servers)"
+    [ "$window" = 1 ] && say "  1) sign in with a browser window (recommended: opens a separate window, closes by itself)"
+    say "  2) read the cookie from a browser on this computer (Brave, Chrome, Edge, Chromium)"
+    say "  3) paste the cookie from a browser on another computer (servers)"
     ask "Choose [$default]: " "$default"
-    if [ "$REPLY" = 1 ]; then
-      node "$INSTALL_DIR/src/login.mjs" && return 0
-      say "could not read it from a browser here"
-      yesno "Paste the cookie instead? [Y/n] " y || return 1
-    fi
+    case "$REPLY" in
+      1)
+        if [ "$window" = 1 ]; then
+          node "$INSTALL_DIR/src/login.mjs" --window && return 0
+          say "the browser window sign-in did not finish"
+          yesno "Paste the cookie instead? [Y/n] " y || return 1
+        fi
+        ;;
+      2)
+        node "$INSTALL_DIR/src/login.mjs" && return 0
+        say "could not read it from a browser here"
+        yesno "Paste the cookie instead? [Y/n] " y || return 1
+        ;;
+    esac
     paste_cookie
     return
   fi

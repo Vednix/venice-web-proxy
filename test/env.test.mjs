@@ -79,3 +79,14 @@ test('clientFromString: Cookie header, bare value, JSON export', async () => {
   assert.equal(clientFromString(JSON.stringify([{ name: '__client', value }])), value)
   assert.throws(() => clientFromString('hello world'), /no __client cookie/)
 })
+
+test('chromeMajor / linuxUserAgent: the installed browser version, else a recent default', async () => {
+  const { chromeMajor, linuxUserAgent } = await import('../src/lib/cookies.mjs')
+  assert.equal(chromeMajor('Google Chrome 142.0.7444.59'), '142')
+  assert.equal(chromeMajor('Chromium 141.0.7390.65 snap'), '141')
+  assert.equal(chromeMajor('Microsoft Edge 142.0.3595.65'), '142')
+  assert.equal(chromeMajor('Brave Browser 142.1.84.132'), '142')
+  assert.equal(chromeMajor(''), null)
+  assert.match(linuxUserAgent('141'), /X11; Linux x86_64.*Chrome\/141\.0\.0\.0 Safari/)
+  assert.match(linuxUserAgent(null), /Chrome\/142\.0\.0\.0/)
+})

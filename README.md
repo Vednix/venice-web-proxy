@@ -33,11 +33,11 @@ No administrator rights are needed (only Windows' own approval to install Node.j
 1. installs Node.js if it is missing (through `winget`; Windows may ask for approval);
 2. checks that Venice can be reached from your internet connection;
 3. asks whether only this computer will use the proxy, or other devices too;
-4. asks for your venice.ai login cookie (see [Signing in](#signing-in));
-5. starts the proxy in the background, now and every time you sign in to Windows;
+4. signs you in to venice.ai, in a browser window that opens for it or with a pasted cookie (see [Signing in](#signing-in));
+5. starts the proxy in the background, and asks whether it should start by itself every time you sign in to Windows (a shortcut in your Startup folder; you can turn it off later in the menu);
 6. shows the address and key to put into your apps.
 
-Later, open **Venice Web Proxy** from the Start menu to update, sign in again, change settings, see the log or uninstall.
+Later, open **Venice Web Proxy** from the Start menu to update, sign in again, change settings, turn starting with Windows on or off, see the log or uninstall.
 
 ### macOS and Linux
 
@@ -68,12 +68,16 @@ The connection between your apps and the server is plain HTTP, so on a network y
 
 ## Signing in
 
-The proxy needs the login of a browser where you are signed in to venice.ai. On macOS and Linux the installer can read it from the browser on the same computer. Otherwise (Windows, a server, Firefox, Safari) you copy it once:
+The installer asks how to sign in:
+
+- **Sign in with a browser window** (recommended on a PC or Mac). It opens a separate window of Edge, Chrome, Brave or Chromium on venice.ai. Sign in there as usual; the window closes by itself and the proxy is signed in. The window uses a fresh, temporary profile that is deleted afterwards, so your everyday browser is not touched, and the proxy gets a login of its own.
+- **Read it from a browser on this computer** (macOS and Linux). Takes the login of a browser where you are already signed in to venice.ai.
+- **Paste the login cookie** (servers, or a browser on another computer). Copy it once:
 
 1. On any computer, open **https://venice.ai** in Chrome or Edge and sign in.
 2. Press **F12** to open the developer tools and pick the **Network** tab.
 3. Press **F5** to reload the page, type `clerk` in the filter box and click one of the requests.
-4. Under **Headers → Request Headers**, right-click the value of **cookie** and choose **Copy value**. It contains `__client=…`.
+4. Under **Headers → Request Headers**, right-click the value of **cookie** and choose **Copy value**. It contains `__client=…`. The whole line, `__client=…` alone, or only the value after `=` all work.
 5. Paste it into the installer when it asks (it stays hidden). Then copy the value of **user-agent** from the same list and paste that too.
 
 The cookie is your login: paste it only into the installer and never share it. It lasts a long time; if you sign out of venice.ai in that browser, it stops working and you sign in again from the menu. Do not copy the proxy's session file between computers: Venice renews the cookie as it is used, and two proxies sharing one sign each other out.

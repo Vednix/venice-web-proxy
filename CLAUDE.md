@@ -28,11 +28,13 @@ src/lib/image-catalog.mjs     GET /v1/images/models: models + controls per route
 src/lib/emulate.mjs           tool-call emulation: prompt, envelope parser, SSE reader, translation, retry heuristics
 src/lib/server.mjs            routing + live chunk translation (reasoning, keepalive) + retry logic
 src/lib/cookies.mjs           Chromium cookie decryption (macOS Keychain / Linux secret-tool)
+src/lib/browser-signin.mjs    "sign in with a browser window": temp-profile Chromium window, cookie + UA over DevTools
 src/lib/lenient-json.mjs      structural JSON reader for broken envelopes (pure)
 src/lib/sanitize.mjs          NUL byte scrubbing + lenient JSON control character repair
 test/emulate.test.mjs         unit tests (node --test)
 test/lenient-json.test.mjs    unit tests for the structural JSON reader
 test/fixtures/real-replies.mjs  real broken model replies (anonymised); every shape must keep parsing
+test/browser-signin.test.mjs  browser-window sign-in: detection, signed-in check, a real headless Chromium when present
 test/curl.test.mjs            curl transport: helpers, TLS flags, and real curl against a local HTTPS server
 test/imagegen.test.mjs        image generation/editing: validation, instructions, event reader
 test/studio.test.mjs          Studio image route: option parsing, request body, headers
@@ -83,6 +85,7 @@ VENICE_WEB_DUMP=/tmp/req.json node src/proxy.mjs
 ## Gotchas that cost real debugging time
 
 * The settings file (`<config dir>/env`) is loaded by `import './lib/load-env.mjs'` as the **first** import of each entry point (proxy, login, sync, doctor, preflight), so config.mjs sees it. Library modules never import it, and a test that spawns an entry point sets `VENICE_WEB_ENV_FILE=''`, or the developer's own settings (an API key, a port) leak into the test.
+* `login.mjs --window` drives the user's **own** installed browser with a throwaway `--user-data-dir` and `--remote-debugging-port=0` (the port is read from `DevToolsActivePort`), over Node's global `WebSocket`. Clerk sets `__client` before sign-in too: only a `__session*` cookie or a `__client_uat*` other than `0` means signed in (`signedInClient()`). The profile holds the login, so it is always deleted (`finally`, with retries for Windows file locks). This is the user's browsing, not the proxy contacting a new host; the proxy itself still only talks to the two hosts.
 * `install.sh` is POSIX sh (test with `dash`) and is also run from a pipe (`curl | sh`): questions read `/dev/tty`, never stdin, and the cookie goes to `login.mjs --cookie -` on stdin, never on a command line. It copies itself into the install dir; run from there, "update" clones instead of copying the install dir onto itself.
 * `install.ps1` must run on Windows PowerShell 5.1 and through `irm | iex`: ASCII only (5.1 reads a BOM-less file as ANSI), no `exit` (it would close the user's window under `iex`; errors are thrown and caught once in the script's last lines), no `??`/ternary/`&&`, and native commands go through `Invoke-Node`, which pipes their output to `Out-Host` so a function returns only the exit code. The proxy runs from `start-proxy.ps1` (a restart loop, hidden window, `VENICE_WEB_LOG_FILE` for the log) started by a Startup-folder shortcut, not a scheduled task. README stays short and for non-technical users; details go to docs/.
 * OpenCode v2 plugins must `export default { id, setup|effect }` - the v1 "function returning hooks" shape (as used by `magpie-venice-web`) is **not** loaded. Hence this is a proxy, not a plugin.

@@ -7,6 +7,8 @@
  *   node src/login.mjs --browser brave --profile Default
  *   node src/login.mjs --cookie "__client=…" --ua "Mozilla/5.0 …"
  *   node src/login.mjs --cookie - --ua "Mozilla/5.0 …"   # cookie on stdin, out of `ps`
+ *   node src/login.mjs --window [edge|chrome|brave|chromium]   # sign in in a browser window
+ *   node src/login.mjs --list-browsers                   # browsers --window can open (JSON)
  *   node src/login.mjs --print                          # also print the UA to copy
  */
 import './lib/load-env.mjs'
@@ -15,6 +17,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { clerkBase, clerkVersion, defaultUserAgent, sessionFile } from './lib/config.mjs'
 import { findCookies, clientFromString } from './lib/cookies.mjs'
+import { findBrowsers, signInWithBrowser } from './lib/browser-signin.mjs'
 import { log, warn } from './lib/log.mjs'
 
 const args = process.argv.slice(2)
@@ -71,11 +74,33 @@ async function readStdin() {
   return Buffer.concat(chunks).toString('utf8').trim()
 }
 
+/** `--window [id]`: the browser to open, the first one found when no id is given. */
+function pickBrowser(wanted) {
+  const browsers = findBrowsers()
+  if (!browsers.length) throw new Error('no Edge, Chrome, Brave or Chromium found; paste the cookie instead (--cookie)')
+  if (!wanted || wanted.startsWith('--')) return browsers[0]
+  const browser = browsers.find((item) => item.id === wanted)
+  if (!browser) throw new Error(`${wanted} not found; installed: ${browsers.map((item) => item.id).join(', ')}`)
+  return browser
+}
+
 async function main() {
+  if (args.includes('--list-browsers')) {
+    process.stdout.write(`${JSON.stringify(findBrowsers().map(({ id, label }) => ({ id, label })))}\n`)
+    return
+  }
+  if (args.includes('--window')) {
+    const browser = pickBrowser(flag('window'))
+    const found = await signInWithBrowser(browser, {
+      onReady: () => log(`a ${browser.label} window is open: sign in to venice.ai there. It closes by itself once you are signed in.`),
+    })
+    options.cookie = found.client
+    options.userAgent ??= found.userAgent
+  }
   if (options.cookie === '-') options.cookie = await readStdin()
   let client = options.cookie ? clientFromString(options.cookie) : null
   let userAgent = options.userAgent
-  let source = 'manual'
+  let source = args.includes('--window') ? 'browser window' : 'manual'
 
   if (!client) {
     const found = findCookies({ browser: options.browser, profile: options.profile })
