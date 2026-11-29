@@ -16,7 +16,7 @@ Open WebUI, Jan              :3456/v1
 - Tool calls work (emulated, see [docs/PROTOCOL.md](docs/PROTOCOL.md)); so do images and documents (PDF, office files, text).
 - Zero runtime dependencies: Node 22+ and the system `curl`.
 
-> Continued from [CanArslanDev/opencode-venice-web](https://github.com/CanArslanDev/opencode-venice-web) (MIT), which is no longer updated. This version has the current free models, routes each model to the Venice route that really serves it, gives clients the measured context limits, and runs as a server for clients on other machines.
+> Continued from [CanArslanDev/opencode-venice-web](https://github.com/CanArslanDev/opencode-venice-web) (MIT) as a separate project. This version has the current free models, routes each model to the Venice route that really serves it, gives clients the measured context limits, and runs as a server for clients on other machines.
 
 ---
 
@@ -468,7 +468,7 @@ The skill never commits or pushes, never reads credentials, and tells every work
 - [`despin/venice-ai-chat-proxy`](https://github.com/despin/venice-ai-chat-proxy) - password login, requires `wreq-js` for Chrome TLS fingerprints.
 - [`weizsw/magpie-venice-web`](https://github.com/weizsw/magpie-venice-web) - the same idea as a Magpie plugin. Note that OpenCode v2 no longer loads the v1 plugin hook shape, so it does not drop into OpenCode unchanged.
 - [`Parsa-Nasiri/venice-free-ai-chat`](https://github.com/Parsa-Nasiri/venice-free-ai-chat) - anonymous access with per-IP daily caps instead of an account session.
-- [`CanArslanDev/opencode-venice-web`](https://github.com/CanArslanDev/opencode-venice-web) - where this project started; no longer updated.
+- [`CanArslanDev/opencode-venice-web`](https://github.com/CanArslanDev/opencode-venice-web) - the project this one started from.
 
 This project differs by: no runtime dependencies, cookie-only auth, an explicit tool-emulation protocol with reliability safeguards, models routed and limited by measurement, and an installer for desktops and servers.
 

@@ -4,7 +4,7 @@
 
 - **Continued as `venice-web-proxy`.** The project moves to
   github.com/Vednix/venice-web-proxy, with no link to the original
-  (CanArslanDev/opencode-venice-web, no longer updated). The installer clones
+  (CanArslanDev/opencode-venice-web). The installer clones
   from there; paths, the service label and the bin names stay the same, so an
   existing install updates in place.
 
