@@ -56,6 +56,7 @@ $FirewallPrefix = 'Venice Web Proxy (TCP'
 $DefaultModel = 'deepseek-v4-1-flash-uncensored'
 $Interactive = -not $Yes
 $script:MenuDone = $false
+$script:Quit = $false
 
 # ------------------------------------------------------------------ look and feel
 
@@ -382,7 +383,8 @@ function SignIn-Window($Browser) {
   Say ''
   Say "A $($Browser.label) window opens on venice.ai. Sign in there as usual"
   Say '(Google, e-mail code, ...).'
-  Write-Host '  When you see your venice.ai account, CLOSE THAT WINDOW to continue.' -ForegroundColor Cyan
+  Write-Host "  Once you are signed in to your account there, close that $($Browser.label) window:" -ForegroundColor Cyan
+  Write-Host '  the installer continues as soon as the window is closed.' -ForegroundColor Cyan
   Dim 'It is a separate window with its own profile: your normal browser is not touched.'
   $code = Invoke-Node -Arguments @((Join-Path $InstallDir 'src\login.mjs'), '--window', $Browser.id)
   return ($code -eq 0)
@@ -488,11 +490,32 @@ function Remove-Folder([string]$Folder) {
     if (-not (Test-Path $Folder)) { return $true }
     try { Remove-Item $Folder -Recurse -Force -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 700 }
   }
-  Warn "could not remove $Folder completely (a file is still in use); delete it by hand after a restart"
+  # still busy (a window opened in that folder, a slow antivirus): delete it a little later
+  $quoted = $Folder.Replace('"', '')
+  Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -ArgumentList @('/c', "timeout /t 5 /nobreak >nul & rmdir /s /q `"$quoted`"")
+  Warn "$Folder is still in use; it is deleted in a few seconds (if it stays, delete it after a restart)"
   return $false
 }
 
+# One question per choice, then the whole list and a last "continue?".
+function Confirm-Uninstall {
+  if (-not (AskYesNo 'Uninstall Venice Web Proxy?' $false)) { return $null }
+  $removeData = AskYesNo 'Also delete the sign-in, settings and log?' $false
+  Write-Host ''
+  Say 'This removes:'
+  Dim '  - the program, the Start menu entry and the start with Windows'
+  if (Test-Path $OpenCodeConfig) { Dim '  - the "venice-web" models in OpenCode' }
+  if (@(Get-NetFirewallRule -DisplayName "$FirewallPrefix*" -ErrorAction SilentlyContinue).Count) { Dim '  - the firewall rule (asks once more)' }
+  if ($removeData) { Dim "  - your sign-in, settings and log ($ConfigDir)" }
+  else { Say 'It keeps:'; Dim "  - your sign-in and settings ($ConfigDir), reused if you install again" }
+  if (-not (AskYesNo 'Continue?' $false)) { Dim 'nothing was removed'; return $null }
+  return $removeData
+}
+
 function Remove-Proxy([bool]$RemoveData) {
+  # the Start menu shortcut starts in the install folder: a folder in use cannot be deleted
+  $here = (Get-Location).Path
+  Set-Location -Path $env:USERPROFILE
   Stop-Proxy
   Start-Sleep -Seconds 1
   foreach ($link in @($Shortcut, $StartupLink)) { if (Test-Path $link) { Remove-Item $link -Force } }
@@ -512,6 +535,7 @@ function Remove-Proxy([bool]$RemoveData) {
   Write-Host '  ----------------------------------------------------------' -ForegroundColor DarkGreen
   if (-not $RemoveData) { Dim "Your sign-in and settings stay in ${ConfigDir}: installing again reuses them." }
   Dim 'Node.js stays installed (other programs may use it); remove it in Settings > Apps if you like.'
+  if ($here -and (Test-Path $here)) { Set-Location -Path $here }
 }
 
 # ------------------------------------------------------------------ steps
@@ -676,13 +700,14 @@ function Show-Menu {
     '7' { Show-Log }
     '8' { Invoke-Node -Arguments @((Join-Path $InstallDir 'src\doctor.mjs')) | Out-Null }
     '9' {
-      if (AskYesNo 'Remove the proxy?' $false) {
-        Remove-Proxy (AskYesNo 'Also delete the sign-in, settings and log?' $false)
+      $removeData = Confirm-Uninstall
+      if ($null -ne $removeData) {
+        Remove-Proxy $removeData
         $script:MenuDone = $true
         return
       }
     }
-    '0' { $script:MenuDone = $true; return }
+    '0' { $script:MenuDone = $true; $script:Quit = $true; return }
     default { return }
   }
   Write-Host ''
@@ -729,4 +754,4 @@ try {
   if ($script:TempDir -and (Test-Path $script:TempDir)) { Remove-Item $script:TempDir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 # Opened from the Start menu shortcut: keep the window until Enter.
-if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost' -and -not $script:MenuDone) { Write-Host ''; Read-Host '  Press Enter to close' | Out-Null }
+if ($PSCommandPath -and $Interactive -and $Host.Name -eq 'ConsoleHost' -and -not $script:Quit) { Write-Host ''; Read-Host '  Press Enter to close' | Out-Null }

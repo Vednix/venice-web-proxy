@@ -8,7 +8,11 @@
   pasted cookie says how many characters arrived (hidden input shows only
   stars) and refuses a fragment; a cookie line from a venice.ai request
   (which has `__client_uat` but never `__client`) gets its own hint. The log
-  is read as UTF-8.
+  is read as UTF-8. Uninstall lists what it removes and keeps and asks
+  "Continue?" last; it leaves the install folder first (the Start menu
+  shortcut starts in it, which kept the folder from being deleted) and
+  deletes a still-busy folder a few seconds later; the window stays open
+  afterwards.
 
 - **Diagnose a problem.** `doctor` now asks Venice whether the login still
   works (through the running proxy, `GET /health?check=venice`, or directly

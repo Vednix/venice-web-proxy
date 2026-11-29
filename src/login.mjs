@@ -92,7 +92,7 @@ async function main() {
   if (args.includes('--window')) {
     const browser = pickBrowser(flag('window'))
     const found = await signInWithBrowser(browser, {
-      onReady: () => log(`a ${browser.label} window is open: sign in to venice.ai there, then close that window to continue.`),
+      onReady: () => log(`a ${browser.label} window is open: once you are signed in to your account there, close that window to continue.`),
     })
     options.cookie = found.client
     options.userAgent ??= found.userAgent
