@@ -512,9 +512,13 @@ function Remove-Folder([string]$Folder) {
     if (-not (Test-Path $Folder)) { return $true }
     try { Remove-Item $Folder -Recurse -Force -ErrorAction Stop; return $true } catch { Start-Sleep -Milliseconds 700 }
   }
-  # still busy (a window opened in that folder, a slow antivirus): delete it a little later
+  # Still busy (a window opened in that folder, a slow antivirus): delete it a
+  # little later, but only while it still carries the marker. An install
+  # started in the meantime removes the marker, so its new files stay.
+  $marker = Join-Path $Folder '.removing'
+  try { [IO.File]::WriteAllText($marker, 'deleted by the uninstaller') } catch {}
   $quoted = $Folder.Replace('"', '')
-  Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -ArgumentList @('/c', "timeout /t 5 /nobreak >nul & rmdir /s /q `"$quoted`"")
+  Start-Process -FilePath 'cmd.exe' -WindowStyle Hidden -ArgumentList @('/c', "timeout /t 5 /nobreak >nul & if exist `"$quoted\.removing`" rmdir /s /q `"$quoted`"")
   Warn "$Folder is still in use; it is deleted in a few seconds (if it stays, delete it after a restart)"
   return $false
 }
@@ -657,6 +661,9 @@ function Test-Cloudflare([string]$Source) {
 
 function Copy-Code([string]$Source) {
   New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+  # an uninstall that could not finish leaves this marker for a delayed delete: keep the new install
+  $marker = Join-Path $InstallDir '.removing'
+  if (Test-Path $marker) { Remove-Item $marker -Force }
   foreach ($item in @('src', 'packaging', 'docs', 'package.json', 'README.md', 'LICENSE', 'install.ps1', 'install.sh')) {
     $from = Join-Path $Source $item
     if (-not (Test-Path $from)) { continue }

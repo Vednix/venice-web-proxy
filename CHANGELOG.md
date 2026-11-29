@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Fix (Windows): installing right after an uninstall could lose the new
+  install.** When the program folder was still in use, the uninstaller
+  scheduled a delete 5 seconds later, which then removed the freshly
+  installed folder (sign-in failed with "Cannot find module ...login.mjs").
+  The delayed delete now runs only while the folder still carries the
+  uninstaller's marker, and an install removes the marker first.
+
 - **The menu says when an update is out, and is grouped.** The installers
   record the commit they installed (`.version` in the program folder; the
   Windows installer now downloads that exact commit), and the menu asks
