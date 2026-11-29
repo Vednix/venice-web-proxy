@@ -8,6 +8,7 @@ Type=simple
 ExecStart=__NODE__ __PROXY__
 Restart=always
 RestartSec=3
+TimeoutStopSec=10
 StandardOutput=append:__LOG__
 StandardError=append:__LOG__
 

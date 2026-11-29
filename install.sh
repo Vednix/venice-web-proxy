@@ -422,30 +422,41 @@ as_root() { # runs a command as root: directly, or through sudo
   if [ "$(id -u)" = 0 ]; then "$@"; elif have sudo; then sudo "$@"; else return 1; fi
 }
 
-# Stops (and turns off, so it does not come back at boot) whatever holds the port.
+# Stops (and turns off, so it does not come back at boot) whatever holds the
+# port. The stop is queued (--no-block) and, if the program does not quit
+# within a few seconds, killed: an older proxy waits for its open connections
+# and systemd would wait 90 s for it.
 stop_port_owner() { # stop_port_owner pid
   set -- "$1" $(pid_unit "$1") "" "" ""
   case "$2" in
     system)
       note "stopping the system service $3 (sudo may ask for your password)"
-      as_root systemctl disable --now "$3" ;;
+      as_root systemctl disable "$3" >/dev/null 2>&1 || true
+      as_root systemctl stop --no-block "$3" || return 1
+      wait_port_free 6 || as_root systemctl kill -s KILL "$3" ;;
     user)
       if [ "$3" = "$(id -u)" ]; then
-        systemctl --user disable --now "$4"
+        systemctl --user disable "$4" >/dev/null 2>&1 || true
+        systemctl --user stop --no-block "$4" || return 1
+        wait_port_free 6 || systemctl --user kill -s KILL "$4"
       else
-        note "stopping $4 of user $(id -nu "$3" 2>/dev/null || echo "$3") (sudo may ask for your password)"
-        as_root systemctl --user -M "$(id -nu "$3")@" disable --now "$4"
+        who=$(id -nu "$3" 2>/dev/null || echo "$3")
+        note "stopping $4 of user $who (sudo may ask for your password)"
+        as_root systemctl --user -M "$who@" disable "$4" >/dev/null 2>&1 || true
+        as_root systemctl --user -M "$who@" stop --no-block "$4" || return 1
+        wait_port_free 6 || as_root systemctl --user -M "$who@" kill -s KILL "$4"
       fi ;;
     *)
-      if kill "$1" 2>/dev/null || as_root kill "$1"; then :; else return 1; fi ;;
+      kill "$1" 2>/dev/null || as_root kill "$1" || return 1
+      wait_port_free 6 || kill -9 "$1" 2>/dev/null || as_root kill -9 "$1" ;;
   esac
 }
 
-wait_port_free() { # up to ~5 s
+wait_port_free() { # wait_port_free [seconds], 5 by default
   i=0
   while port_busy "$PORT"; do
     i=$((i + 1))
-    [ "$i" -gt 10 ] && return 1
+    [ "$i" -gt "$((${1:-5} * 2))" ] && return 1
     sleep 0.5
   done
 }

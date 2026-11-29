@@ -78,6 +78,19 @@ http.keepAliveTimeout = 65_000
 http.requestTimeout = 0
 http.setTimeout?.(Math.max(requestTimeoutMs, 0))
 
-const shutdown = () => http.close(() => process.exit(0))
+// Finish what is in flight, but never hang a stop (systemd waits 90 s, a
+// client holding a stream or a keep-alive connection would otherwise keep
+// the process alive): after a few seconds, or at a second signal, cut them.
+let stopping = false
+const shutdown = () => {
+  if (stopping) process.exit(0)
+  stopping = true
+  http.close(() => process.exit(0))
+  http.closeIdleConnections?.()
+  setTimeout(() => {
+    http.closeAllConnections?.()
+    process.exit(0)
+  }, 3000).unref()
+}
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)

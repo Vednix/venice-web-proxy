@@ -15,6 +15,13 @@
   from this service. `VENICE_WEB_BRANCH` downloads a branch, for testing
   one before it is merged.
 
+- **Stopping the proxy never hangs.** It used to wait for every open
+  connection on SIGTERM, so `systemctl stop` could sit for the full 90 s
+  while a client held a stream or a keep-alive connection. It now cuts
+  them after 3 s (or at a second signal), and the unit sets
+  `TimeoutStopSec=10`. The installer stops an old copy with `--no-block`
+  and kills it if it has not quit after 6 s.
+
 - **`/v1/models` says what each model can do.** Besides OpenAI's fields:
   `context_length` is now what the model really reads (was the catalogue
   figure), plus `max_output_tokens`, `capabilities` (tools, reasoning,
