@@ -320,8 +320,8 @@ export async function* collectWithoutRefusedImages(body, mapping, upstreamBody, 
         : null
       if (!newest) throw error
       mapping.refused = new Set([...(mapping.refused ?? []), newest])
-      warn(`   ~ Venice refused the request (${error.message}); sending it again without the newest image (${mapping.refused.size} left out)`)
       mapping.rebuild(mapping.refused)
+      warn(`   ~ Venice refused the request (${error.message}); sending it again without the newest image (${mapping.refused.size} left out, ${mapping.images.length} image(s) sent)`)
       const response = await send(mapping.request, mapping, signal)
       if (!response.ok) throw error
       current = response.body
