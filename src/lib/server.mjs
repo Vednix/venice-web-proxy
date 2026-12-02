@@ -9,8 +9,9 @@
  * keepalive comment bridges the silent stretches.
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, host, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, logContent, port, providerID, reasoningOverride } from './config.mjs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, editDailyLimit, host, imageDailyLimit, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, logContent, port, providerID, reasoningOverride, usageReset } from './config.mjs'
 import {
   applyFallback,
   buildJudgeRequest,
@@ -67,6 +68,7 @@ import {
 import { imageModelCatalog } from './image-catalog.mjs'
 import { configuredSystemPrompt, withDefaultSystemPrompt } from './system-prompt.mjs'
 import { isBlankImage } from './blank-image.mjs'
+import { parseLimit, parseResetTime, recordLimited, recordUsage, recordVeniceHeaders, usageHeaders, usageReport } from './usage.mjs'
 import { STUDIO_IMAGE_PATH, parseStudioOptions, imageSize, studioImageMeta, studioImageRequest, studioSeeds } from './studio.mjs'
 
 const json = (res, status, payload) => {
@@ -573,6 +575,53 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
   })
 }
 
+/**
+ * Image usage per day (src/lib/usage.mjs). Kept in memory; the proxy entry
+ * point names a file with `setUsageFile()` so the count survives a restart.
+ * Tests never write the user's file.
+ */
+let usageFile = null
+let usageState = null
+const resetMinutes = parseResetTime(usageReset) ?? 0
+const usageLimits = { images: parseLimit(imageDailyLimit), edits: parseLimit(editDailyLimit) }
+
+export function setUsageFile(file) {
+  usageFile = file || null
+  usageState = null
+  if (!usageFile) return
+  try {
+    usageState = JSON.parse(readFileSync(usageFile, 'utf8'))
+  } catch {
+    /* no count yet, or an unreadable file: start from zero */
+  }
+}
+
+function trackUsage(change) {
+  usageState = change(usageState, Date.now(), resetMinutes)
+  if (!usageFile) return
+  try {
+    mkdirSync(path.dirname(usageFile), { recursive: true })
+    const temp = `${usageFile}.${process.pid}.tmp`
+    writeFileSync(temp, JSON.stringify(usageState), { mode: 0o600 })
+    renameSync(temp, usageFile)
+  } catch (error) {
+    warn('could not save the image usage:', error.message)
+  }
+}
+
+export const currentUsageReport = () => usageReport(usageState, { now: Date.now(), resetMinutes, limits: usageLimits })
+
+/** What is left of `kind` today, as response headers of an image answer. */
+function setUsageHeaders(res, kind) {
+  for (const [name, value] of Object.entries(usageHeaders(currentUsageReport(), kind))) res.setHeader(name, value)
+}
+
+/** The rate-limit headers of a Venice image answer, and a 429 as "limit reached". */
+function noteImageResponse(kind, upstream, text = '') {
+  trackUsage((state, now, reset) => recordVeniceHeaders(state, kind, upstream.headers, now, reset))
+  if (upstream.status === 429) trackUsage((state, now, reset) => recordLimited(state, kind, text, now, reset))
+}
+
 /** A failed upstream image request, answered with `status`. */
 class UpstreamImageError extends Error {
   constructor(status, message) {
@@ -609,6 +658,8 @@ function withoutRefused(res, images) {
   return null
 }
 
+const usageKind = (label) => (label === 'image edit' ? 'edits' : 'images')
+
 async function imageRequest(label, body, files, requestedModel, signal) {
   let upstream
   try {
@@ -616,8 +667,10 @@ async function imageRequest(label, body, files, requestedModel, signal) {
   } catch (error) {
     throw new UpstreamImageError(error instanceof SignInError || error.signIn ? 401 : 502, error.message)
   }
+  if (upstream.ok) noteImageResponse(usageKind(label), upstream)
   if (!upstream.ok) {
     const text = await upstream.text().catch(() => '')
+    noteImageResponse(usageKind(label), upstream, text)
     throw new UpstreamImageError(upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`)
   }
   const collector = imageCollector()
@@ -661,6 +714,9 @@ async function answerImages(res, label, instructions, files, model, format) {
   }
   const all = batches.flat()
   log(`   <- ${all.length} image(s) • ${all.map((image) => `${image.width ?? '?'}x${image.height ?? '?'} ${image.data.length} B`).join(', ')}`)
+  // Venice made them all, refused ones included
+  trackUsage((state, now, reset) => recordUsage(state, usageKind(label), all.length, now, reset))
+  setUsageHeaders(res, usageKind(label))
   const kept = withoutRefused(res, all)
   if (!kept) return
   return json(res, 200, imagesResponse(kept.map(({ image }) => image), format))
@@ -685,6 +741,7 @@ async function studioRequest(body, signal, size = body) {
   }
   const meta = studioImageMeta(upstream.headers)
   const data = Buffer.from(await upstream.arrayBuffer().catch(() => new ArrayBuffer(0)))
+  noteImageResponse('images', upstream, upstream.ok ? '' : data.toString('utf8'))
   if (!upstream.ok || !String(upstream.headers.get('content-type') ?? '').startsWith('image/') || !data.length) {
     const text = data.toString('utf8')
     throw new UpstreamImageError(upstream.ok ? 502 : upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400) || 'no image'}`)
@@ -711,6 +768,8 @@ async function answerStudioImages(res, prompt, model, n, body, format) {
     throw error
   }
   log(`   <- ${images.length} image(s) • ${images.map((image) => `${image.width}x${image.height} ${image.data.length} B`).join(', ')}`)
+  trackUsage((state, now, reset) => recordUsage(state, 'images', images.length, now, reset))
+  setUsageHeaders(res, 'images')
   const kept = withoutRefused(res, images)
   if (!kept) return
   const answer = imagesResponse(kept.map(({ image }) => image), format)
@@ -989,6 +1048,10 @@ export function createServer({ apiKey = configApiKey } = {}) {
 
       if (req.method === 'GET' && (url.pathname === '/v1/images/models' || url.pathname === '/images/models')) {
         return json(res, 200, imageModelCatalog(imageRoute, visibleImageModels()))
+      }
+
+      if (req.method === 'GET' && (url.pathname === '/v1/usage' || url.pathname === '/usage')) {
+        return json(res, 200, currentUsageReport())
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/images/generations')) {

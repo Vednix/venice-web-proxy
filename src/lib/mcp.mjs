@@ -56,6 +56,12 @@ export const TOOLS = [
     description: 'List the image models of the Venice Web Proxy: generation and edit, the default of each, and the settings each model takes.',
     inputSchema: { type: 'object', properties: {} },
   },
+  {
+    name: 'image_usage',
+    description:
+      'How many pictures were generated and edited today through the Venice Web Proxy, the daily limits when they are known, what is left and when the count resets. Chat is unlimited and not counted.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ]
 
 const result = (id, value) => ({ jsonrpc: '2.0', id, result: value })

@@ -105,6 +105,16 @@ export function logLevelFrom(env = process.env) {
 }
 
 export const logLevel = logLevelFrom()
+
+/**
+ * Image usage per day (src/lib/usage.mjs, `GET /v1/usage`): the daily limits
+ * of the account, when known (empty: unknown, only the count is shown), and
+ * when the usage day starts, as HH:MM UTC.
+ */
+export const usageFile = process.env.VENICE_WEB_USAGE_FILE ?? path.join(configDir, 'usage.json')
+export const imageDailyLimit = process.env.VENICE_WEB_IMAGE_DAILY_LIMIT ?? ''
+export const editDailyLimit = process.env.VENICE_WEB_EDIT_DAILY_LIMIT ?? ''
+export const usageReset = process.env.VENICE_WEB_USAGE_RESET ?? '00:00'
 export const logContent = logLevel === 'full'
 export const dumpFile = process.env.VENICE_WEB_DUMP
 

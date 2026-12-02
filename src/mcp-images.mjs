@@ -93,6 +93,11 @@ const tools = {
     if (failed) return { text: failed, isError: true }
     return { text: JSON.stringify(answer, null, 1) }
   },
+  async image_usage() {
+    const { answer, failed } = await proxy('/usage')
+    if (failed) return { text: failed, isError: true }
+    return { text: JSON.stringify(answer, null, 1) }
+  },
 }
 
 /** The Codex `config.toml` section for this server, with this machine's paths. */

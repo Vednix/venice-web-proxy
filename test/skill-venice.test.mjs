@@ -37,6 +37,7 @@ test('skill script: saves every picture, prints the paths, seeds and Markdown; r
       const parsed = JSON.parse(body || '{}')
       seen.push({ url: req.url, auth: req.headers.authorization, body: parsed })
       res.setHeader('content-type', 'application/json')
+      if (req.url === '/v1/usage') return res.end(JSON.stringify({ object: 'usage', images: { used: 7 } }))
       if (parsed.prompt === 'refuse me') {
         res.statusCode = 400
         return res.end(JSON.stringify({ error: { message: 'Venice did not draw this picture', code: 'content_policy_violation' } }))
@@ -62,6 +63,11 @@ test('skill script: saves every picture, prints the paths, seeds and Markdown; r
     const named = await run(cwd, env, 'generate', '--prompt', 'one', '--output', path.join(cwd, 'cover.webp'))
     assert.equal(named.status, 0, named.err)
     assert.ok(readdirSync(cwd).includes('cover.png'), 'the suffix follows the picture')
+
+    const usage = await run(cwd, env, 'usage')
+    assert.equal(usage.status, 0, usage.err)
+    assert.equal(JSON.parse(usage.out).images.used, 7)
+    assert.equal(seen.at(-1).url, '/v1/usage')
 
     const refused = await run(cwd, env, 'generate', '--prompt', 'refuse me')
     assert.equal(refused.status, 1)

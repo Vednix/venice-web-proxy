@@ -83,6 +83,9 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_IMAGE_MODELS` | `all` | image models (generation and editing) listed in `/v1/images/models`: `all`, `none`, or ids |
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
 | `VENICE_WEB_IMAGE_ROUTE` | `studio` | image generation route: `studio` (model settings, the default) or `agent` (Venice's agent; edits always use it) |
+| `VENICE_WEB_IMAGE_DAILY_LIMIT` / `VENICE_WEB_EDIT_DAILY_LIMIT` | unknown | your plan's daily limits for generated and edited pictures; `GET /v1/usage` then shows what is left ([IMAGES.md](IMAGES.md)) |
+| `VENICE_WEB_USAGE_RESET` | `00:00` | when the usage day starts, `HH:MM` UTC |
+| `VENICE_WEB_USAGE_FILE` | `<settings folder>/usage.json` | where the daily picture count is kept |
 | `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
 | `VENICE_WEB_IMAGE_KEEP_REFUSED` | off | `1` returns black or content-violation pictures as Venice sent them, instead of leaving them out (and answering 400 `content_policy_violation` when none is left) |
 | `VENICE_WEB_MCP` | on | `off` keeps the sync from adding the image tools to OpenCode |

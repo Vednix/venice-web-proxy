@@ -21,7 +21,7 @@ test('handleMessage: initialize, ping, tools/list, unknown methods, notification
   assert.deepEqual(init.result, { protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } }, serverInfo })
   assert.deepEqual((await handleMessage({ id: 2, method: 'ping' }, {}, serverInfo)).result, {})
   const list = await handleMessage({ id: 3, method: 'tools/list' }, {}, serverInfo)
-  assert.deepEqual(list.result.tools.map((tool) => tool.name), ['generate_image', 'edit_image', 'list_image_models'])
+  assert.deepEqual(list.result.tools.map((tool) => tool.name), ['generate_image', 'edit_image', 'list_image_models', 'image_usage'])
   for (const tool of TOOLS) assert.equal(tool.inputSchema.type, 'object')
   assert.equal((await handleMessage({ id: 4, method: 'resources/list' }, {}, serverInfo)).error.code, -32601)
   assert.equal(await handleMessage({ method: 'notifications/initialized' }, {}, serverInfo), null)
@@ -83,6 +83,7 @@ test('mcp-images: saves generated and edited pictures, reports a refusal', async
     req.on('end', () => {
       seen.push({ url: req.url, auth: req.headers.authorization, body: body ? JSON.parse(body) : null })
       res.setHeader('content-type', 'application/json')
+      if (req.url === '/v1/usage') return res.end(JSON.stringify({ object: 'usage', images: { used: 3, limit: null } }))
       if (req.url === '/v1/images/models') return res.end(JSON.stringify({ route: 'studio', generation: { data: [] }, edit: { data: [] } }))
       const parsed = JSON.parse(body)
       if (parsed.prompt === 'refuse me') {
@@ -105,6 +106,7 @@ test('mcp-images: saves generated and edited pictures, reports a refusal', async
       call(3, 'edit_image', { image: 'source.png', prompt: 'add a bow', output_dir: 'out' }),
       call(4, 'generate_image', { prompt: 'refuse me' }),
       call(5, 'list_image_models', {}),
+      call(6, 'image_usage', {}),
     ])
     const byId = Object.fromEntries(replies.map((reply) => [reply.id, reply]))
     assert.equal(byId[1].result.serverInfo.name, 'venice-web-proxy-images')
@@ -115,6 +117,7 @@ test('mcp-images: saves generated and edited pictures, reports a refusal', async
     assert.equal(byId[4].result.isError, true)
     assert.match(byId[4].result.content[0].text, /^Venice refused or failed this picture/)
     assert.equal(JSON.parse(byId[5].result.content[0].text).route, 'studio')
+    assert.equal(JSON.parse(byId[6].result.content[0].text).images.used, 3)
     for (const request of seen) assert.equal(request.auth, `Bearer ${key}`)
     const edit = seen.find((request) => request.url === '/v1/images/edits')
     assert.match(edit.body.images[0], /^data:image\/png;base64,/)

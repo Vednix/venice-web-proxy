@@ -33,5 +33,5 @@ Report Venice errors as they are. Use another provider only when the user says s
 
 ## Text models and health
 
-- `health` (proxy health), `text-models` (its text models), `chat --model <id> --prompt "<text>"` (one non-streaming request). Use exact ids from the list: `deepseek-v4-1-flash-uncensored` and `deepseek-v4-1-flash` are different models.
+- `health` (proxy health), `text-models` (its text models), `chat --model <id> --prompt "<text>"` (one non-streaming request), `usage` (pictures generated and edited today, the daily limits when set, what is left and when it resets; chat is unlimited). Use exact ids from the list: `deepseek-v4-1-flash-uncensored` and `deepseek-v4-1-flash` are different models.
 - Through [OpenCodex](https://github.com/lidge-jun/opencodex) in front of the proxy, the Codex model picker can list the Venice text models; use the ids that gateway exposes. Where it maps Codex reasoning effort to Venice reasoning (low off, medium adaptive, high on), a tool-heavy task that hits Venice tool-name errors may go better on low effort, if the user agrees.

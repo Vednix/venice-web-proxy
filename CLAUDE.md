@@ -35,6 +35,7 @@ src/lib/load-env.mjs          side-effect import for entry points: loads the set
 src/lib/log.mjs               timestamped log lines (stdout + VENICE_WEB_LOG_FILE)
 src/lib/studio.mjs            image generation on the Studio route: options, request body, response headers (pure)
 src/lib/image-catalog.mjs     GET /v1/images/models: models + controls per route, from the validation constants (pure)
+src/lib/usage.mjs             GET /v1/usage: pictures generated/edited per usage day, limits, reset, Venice rate-limit headers (pure)
 src/lib/emulate.mjs           tool-call emulation: prompt, envelope parser, SSE reader, translation, retry heuristics
 src/lib/server.mjs            routing + live chunk translation (reasoning, keepalive) + retry logic
 src/lib/cookies.mjs           Chromium cookie decryption (macOS Keychain / Linux secret-tool)
@@ -58,6 +59,7 @@ test/sanitize.test.mjs         NUL scrubbing and control character repair
 test/system-prompt.test.mjs    VENICE_WEB_SYSTEM_PROMPT and the per-model flag
 test/studio.test.mjs          Studio image route: option parsing, request body, headers
 test/image-catalog.test.mjs   /v1/images/models: catalogue vs validation, Studio and agent modes, /v1/models contract
+test/usage.test.mjs           daily image usage: usage day, reset, report, /v1/usage with a usage file
 test/images.test.mjs          image input: data URLs, which images are sent, placement, multipart encoding
 test/tool-images.test.mjs     images a tool returned (in the tool message or a user message after it): sent, noted, tool turn kept
 test/refused-image.test.mjs   a request Venice refuses for its newest image (in-stream 400/413/415/422) is sent again without it

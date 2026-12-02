@@ -14,7 +14,7 @@ curl -s 127.0.0.1:3456/v1/images/edits -F image=@photo.png -F 'prompt=make the s
 
 **In Open WebUI**: Admin Panel → Settings → Images, image generation on, engine *OpenAI*, the proxy's base URL (`http://<proxy>:3456/v1`) and key, and a model such as `z-image-turbo`. Pictures then appear in the chat. Any app that speaks OpenAI's image API is set up the same way.
 
-**In OpenCode and Codex** the pictures come through MCP tools: `generate_image`, `edit_image` and `list_image_models` (`src/mcp-images.mjs`, no dependencies). The agent asks for a picture and gets back the path of the saved file (in `generated-images/` of the folder the app runs in, or `output_dir`). A refused or black picture comes back as an error the agent can read ("Venice refused or failed this picture").
+**In OpenCode and Codex** the pictures come through MCP tools: `generate_image`, `edit_image`, `list_image_models` and `image_usage` (`src/mcp-images.mjs`, no dependencies). The agent asks for a picture and gets back the path of the saved file (in `generated-images/` of the folder the app runs in, or `output_dir`). A refused or black picture comes back as an error the agent can read ("Venice refused or failed this picture").
 
 - OpenCode: the OpenCode sync (installer, *Show how to connect your apps*, `--connect`, or `node src/sync.mjs`) adds the local MCP server `venice-images`, pointed at the same proxy and key as the `venice-web` provider. Restart OpenCode; `opencode mcp list` shows it. `node src/sync.mjs --no-images` (or `VENICE_WEB_MCP=off`) leaves it out; `"enabled": false` in its `opencode.json` entry turns it off and later syncs keep that.
 - Codex, the simple way: the skill in [`skills/venice`](../skills/venice) (copy it into `~/.codex/skills`; Python 3.9+, nothing to install). Ask Codex to "use Venice" and it generates or edits the picture, saves it in the project and shows it in the chat; Codex's own image generation stays the default otherwise. [skills/venice/references/setup.md](../skills/venice/references/setup.md) explains the one-time setup.
@@ -43,6 +43,23 @@ Generation goes through the web app's Studio route, which takes the model and it
 | `embed_exif` | `false` by default |
 
 A setting the model does not take is answered with a 400 instead of being dropped (Venice itself ignores it silently).
+
+**Daily usage.** Chat is unlimited on the web plan; generating and editing pictures are not. `GET /v1/usage` (behind the API key like every route) says how many pictures this proxy generated and edited in the current usage day, the daily limits when you set them, what is left and when the count resets:
+
+```json
+{"object":"usage","period":"day","day":"2026-12-02","resets_at":"2026-12-03T00:00:00.000Z","resets_in_seconds":48000,
+ "chat":{"limited":false},
+ "images":{"used":12,"limit":null,"remaining":null,"limit_reached":false},
+ "edits":{"used":3,"limit":null,"remaining":null,"limit_reached":false},
+ "venice":null,"counted_by":"this proxy (pictures made elsewhere on the same account are not included)"}
+```
+
+- The count includes pictures Venice made and the proxy then left out as refused or black: they were made on the account all the same.
+- Venice does not publish the limits, so they are unknown (`null`) until you set `VENICE_WEB_IMAGE_DAILY_LIMIT` / `VENICE_WEB_EDIT_DAILY_LIMIT` to your plan's numbers; `remaining` and `limit_reached` follow from them. The day starts at `VENICE_WEB_USAGE_RESET` (`HH:MM`, UTC, default `00:00`).
+- When Venice answers an image request with HTTP 429, that kind is marked `limit_reached` with Venice's message until the reset, whatever the settings say. Any `x-ratelimit-*` headers Venice sends are kept under `venice`.
+- The count is saved in `usage.json` in the settings folder, so a restart keeps it. Pictures made in the browser, or by another proxy signed in to the same account, are not counted.
+- Each image answer carries `x-usage-used` and `x-usage-reset` (and `x-usage-limit`, `x-usage-remaining` when the limit is set) for the kind it used.
+- For agents: the MCP tool `image_usage`, and `usage` in the Codex skill (`python scripts/venice_image.py usage`). Codex and OpenCodex have no place to show a custom provider's quota, so the agent asks for it through one of these.
 
 **Discovering the models.** `GET /v1/images/models` lists this instance's image models, generation and edit apart, each with its id, name, whether it is the default, `nsfw`, and the controls it really takes on the active route, with defaults, limits and options. It is built from the same tables and constants the validation uses, so whatever it lists is accepted. With `VENICE_WEB_IMAGE_ROUTE=agent` it lists only the agent's models and the agent's controls (`prompt`, `n`, `size`, `response_format`). `/v1/models` stays the chat model list.
 

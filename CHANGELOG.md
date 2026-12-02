@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Daily image usage.** `GET /v1/usage` reports how many pictures this
+  proxy generated and edited in the current usage day, the limits when
+  `VENICE_WEB_IMAGE_DAILY_LIMIT` / `VENICE_WEB_EDIT_DAILY_LIMIT` are set,
+  what is left and when it resets (`VENICE_WEB_USAGE_RESET`, `HH:MM` UTC,
+  default midnight). A 429 from Venice marks that kind as used up until the
+  reset; `x-ratelimit-*` headers from Venice are kept. The count is saved
+  in `usage.json` and survives a restart. Image answers carry `x-usage-*`
+  headers; agents read it through the new MCP tool `image_usage` or the
+  Codex skill's `usage` command.
+
 - **The log keeps no conversation text by default, and has a log level.**
   Request lines used to quote the start of each answer, tool arguments
   (file paths, code, commands), the judge's reason and image prompts. They

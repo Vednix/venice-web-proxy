@@ -280,6 +280,7 @@ def main():
     setup.add_argument("--save-key", action="store_true", help="Prompt for the Bearer key and save it in the system credential store")
     modes.add_parser("health", help="Check proxy health")
     modes.add_parser("text-models", help="List the proxy's text models")
+    modes.add_parser("usage", help="Pictures generated and edited today, the daily limits and when they reset")
     chat = modes.add_parser("chat", help="Send a message to the selected text model")
     chat.add_argument("--model", required=True)
     chat.add_argument("--prompt", required=True)
@@ -305,8 +306,8 @@ def main():
         if args.mode == "models":
             list_models(proxy, args.operation, args.model)
             return
-        if args.mode in ("health", "text-models"):
-            endpoint = "/health" if args.mode == "health" else "/v1/models"
+        if args.mode in ("health", "text-models", "usage"):
+            endpoint = {"health": "/health", "text-models": "/v1/models", "usage": "/v1/usage"}[args.mode]
             print(json.dumps(request_json(proxy, endpoint), indent=2, ensure_ascii=True))
             return
         if args.mode == "chat":
