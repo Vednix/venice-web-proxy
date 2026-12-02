@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Linux: Cloudflare moved its rule again (2026-12-02).** An OpenSSL curl
+  now sends `--tlsv1.3 --curves X25519` (one key exchange group); the
+  three-group set from 2026-11-29 got the 403 page. Older installs can set
+  `VENICE_WEB_CURL_TLS_ARGS=--tlsv1.3 --curves X25519` in the settings file
+  and restart. `scripts/cf-probe.sh` tries the usual flag sets without a
+  cookie and says which ones pass.
+
 - **Daily image usage.** `GET /v1/usage` reports how many pictures this
   proxy generated and edited in the current usage day, the limits when
   `VENICE_WEB_IMAGE_DAILY_LIMIT` / `VENICE_WEB_EDIT_DAILY_LIMIT` are set,

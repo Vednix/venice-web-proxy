@@ -62,11 +62,12 @@ node src/preflight.mjs       # ok / BLOCKED / unknown; the doctor runs the same 
 
 `BLOCKED` from a server means that IP cannot run the proxy: run it on a home connection instead, or route the server's outgoing traffic through one. `unknown` with a curl error is a network or DNS problem on this machine, not Cloudflare. The README's "Is my connection blocked?" has the same check as a plain curl command.
 
-**Blocked on Linux, but Windows or macOS on the same connection works?** Then Cloudflare rejects the Linux curl's TLS handshake, not the IP (it happened on 2026-11-29, when `--tlsv1.3` alone stopped passing). Try flag sets without signing in; `400`/`401`/`403` with `application/json` passes, `403 text/html` is blocked:
+**Blocked on Linux, but Windows or macOS on the same connection works?** Then Cloudflare rejects the Linux curl's TLS handshake, not the IP (it happened on 2026-11-29, when `--tlsv1.3` alone stopped passing, and on 2026-12-02, when only `--curves X25519` kept passing). Until an update, `VENICE_WEB_CURL_TLS_ARGS=--tlsv1.3 --curves X25519` in the settings file and a restart fix it; `scripts/cf-probe.sh` tries the usual flag sets at once. Try flag sets without signing in; `400`/`401`/`403` with `application/json` passes, `403 text/html` is blocked:
 
 ```sh
 t() { printf '%-48s ' "$*"; curl -sS --http1.1 --max-time 20 -o /dev/null -w '%{http_code} %{content_type}\n' -X POST -H 'content-type: application/json' -H 'Expect:' -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36' "$@" --data '{}' https://outerface.venice.ai/api/inference/chat 2>&1; }
-t --tlsv1.3 --curves X25519:P-256:P-384    # the default today
+t --tlsv1.3 --curves X25519                # the default today (2026-12-02)
+t --tlsv1.3 --curves X25519:P-256:P-384    # the default from 2026-11-29 to 2026-12-02
 t --tlsv1.3
 t
 t --tls-max 1.2

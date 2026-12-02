@@ -131,12 +131,12 @@ test('curlFetch hands headers and body to curl and streams the answer back', asy
   assert.deepEqual(leftovers, [])
 })
 
-test('tlsArgsFor asks an OpenSSL curl for TLS 1.3 with three groups and leaves the others alone', () => {
+test('tlsArgsFor asks an OpenSSL curl for TLS 1.3 with X25519 only and leaves the others alone', () => {
   const ubuntu = 'curl 8.5.0 (aarch64-unknown-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0\nRelease-Date: 2023-12-06\n'
   const macos = 'curl 8.7.1 (x86_64-apple-darwin25.0) libcurl/8.7.1 (SecureTransport) LibreSSL/3.3.6 zlib/1.2.12\n'
   const gnutls = 'curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 GnuTLS/3.8.3 zlib/1.3\n'
   const optional = 'curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 GnuTLS/3.8.3 (OpenSSL/3.0.13) zlib/1.3\n'
-  assert.deepEqual(tlsArgsFor(ubuntu, undefined), ['--tlsv1.3', '--curves', 'X25519:P-256:P-384'])
+  assert.deepEqual(tlsArgsFor(ubuntu, undefined), ['--tlsv1.3', '--curves', 'X25519'])
   assert.deepEqual(tlsArgsFor(macos, undefined), [])
   assert.deepEqual(tlsArgsFor(gnutls, undefined), [])
   assert.deepEqual(tlsArgsFor(optional, undefined), [])

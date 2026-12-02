@@ -66,11 +66,17 @@ export function findCurl() {
  * and --http2 all got the 403 page; --tlsv1.3 --curves X25519:P-256:P-384
  * reached the API. Hence both flags.
  *
+ * On 2026-12-02 it moved again (same VM and curl): that set got the 403 page
+ * with a Chrome user agent too, and only `--curves X25519` (TLS 1.3, one key
+ * exchange group) reached the API, with the Chrome user agent of 142 and of
+ * 158 alike. The three-group set still passed with curl's own user agent,
+ * which the proxy cannot use.
+ *
  * So only OpenSSL builds get the flags. `VENICE_WEB_CURL_TLS_ARGS` replaces the
  * choice (space separated; an empty value sends no extra flags).
  */
 /** The flags an OpenSSL curl gets (see `tlsArgsFor()`). */
-export const OPENSSL_TLS_ARGS = ['--tlsv1.3', '--curves', 'X25519:P-256:P-384']
+export const OPENSSL_TLS_ARGS = ['--tlsv1.3', '--curves', 'X25519']
 
 export function tlsArgsFor(versionText, override = process.env.VENICE_WEB_CURL_TLS_ARGS) {
   if (override !== undefined) return override.split(/\s+/).filter(Boolean)

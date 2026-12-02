@@ -200,7 +200,7 @@ The sign-in folder holds `session.json` (your venice.ai login; on macOS and Linu
 Venice is behind Cloudflare, which refuses some internet addresses (datacenters and VPNs more often than home connections). The installer checks this first, and *Diagnose a problem* in the menu checks it again. To check a computer without installing anything, on macOS/Linux:
 
 ```sh
-curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.3 --curves X25519:P-256:P-384) \
+curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.3 --curves X25519) \
   -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36' \
   -o /dev/null -D - -X POST -H 'content-type: application/json' --data '{}' \
   https://outerface.venice.ai/api/inference/chat | grep -iE '^HTTP/|^cf-mitigated|^content-type'
