@@ -387,6 +387,12 @@ export function shouldRetry({ message, lastRole, available = [] }) {
   }
   if (lastRole === 'user') {
     if (message.status === 'ask') return { retry: false }
+    // A plain question gets a plain answer with "status":"done". Two blind
+    // retries made every such answer two to three times slower and changed
+    // nothing (2026-12-20: 22 s became 41 s, "retry did not improve" both
+    // times); the judge, a short call without reasoning, tells an answer from a
+    // task the model skipped.
+    if (message.status === 'done') return { retry: false, judge: true }
     return { retry: true, reason: 'envelope without tool calls', reminder: RETRY_REMINDER }
   }
   // After a tool result: done, ask, or no status at all. Only a reader of the
@@ -440,7 +446,7 @@ export function preferAnswer(candidate, current, { replaceAnswer = false } = {})
  * works for any language and any wording; see docs/PROTOCOL.md §4.7 for how the
  * prompt and the model were measured.
  */
-export const JUDGE_PROMPT = `You review one turn of an AI coding agent. The agent works for a user and can call tools (shell, read, edit, write, ...). It has just received tool results, and its latest reply calls no tool, so the turn is about to END and control goes back to the user. Decide whether ending here is right. The conversation can be in any language.
+export const JUDGE_PROMPT = `You review one turn of an AI coding agent. The agent works for a user and can call tools (shell, read, edit, write, ...). It has just received tool results (or, when none are shown, the user's new message), and its latest reply calls no tool, so the turn is about to END and control goes back to the user. Decide whether ending here is right. The conversation can be in any language. Without tool results, a direct answer to a question or to a conversational message is "finished"; a request that needs files, a command or the web, answered without looking, is "stopped_early".
 Answer with exactly one JSON object and nothing else: {"verdict":"...","reason":"one short sentence"}
 verdict is one of:
 - "finished": the request is done AND the reply gives the user what they asked to be told: the numbers, names, findings, answers or summary the request asks for (an honest report that something failed or cannot be done also counts). When the request only asks for an action (create, fix, rename, delete, compute something into a file) and does not ask to be told anything, confirming it is enough.
@@ -1390,11 +1396,31 @@ export function extractEnvelopes(text) {
  * Turns a raw model reply into `{ content, tool_calls, sawEnvelope, brokenEnvelope, status }`.
  * `sawEnvelope: false` means the model ignored the format entirely.
  */
+/**
+ * The answer without a ```json fence the model put around plain prose. It
+ * writes JSON envelopes all day, and now and then wraps a normal answer in a
+ * `json` code block too (seen 2026-12-20: a whole reasoning-test answer in
+ * Portuguese shown as one JSON code block). A fence around real JSON is kept:
+ * that is code the user may have asked for.
+ */
+export function unwrapJsonFence(content) {
+  if (typeof content !== 'string') return content
+  const match = /^\s*```json[ \t]*\r?\n([\s\S]*?)\r?\n?```\s*$/i.exec(content)
+  if (!match || match[1].includes('```json')) return content
+  const inner = match[1]
+  try {
+    JSON.parse(inner)
+    return content
+  } catch {
+    return inner.trim()
+  }
+}
+
 export function parseToolReply(text) {
   const envelope = extractEnvelopes(text)
   if (!envelope.sawEnvelope) {
     return {
-      content: envelope.brokenEnvelope ? envelope.content : stripToolMarkup(text.trim()),
+      content: envelope.brokenEnvelope ? envelope.content : unwrapJsonFence(stripToolMarkup(text.trim())),
       tool_calls: null,
       sawEnvelope: false,
       brokenEnvelope: envelope.brokenEnvelope,
@@ -1402,7 +1428,7 @@ export function parseToolReply(text) {
     }
   }
   return {
-    content: envelope.content,
+    content: unwrapJsonFence(envelope.content),
     tool_calls: envelope.tool_calls.length ? envelope.tool_calls : null,
     sawEnvelope: true,
     brokenEnvelope: envelope.brokenEnvelope && !envelope.tool_calls.length,
