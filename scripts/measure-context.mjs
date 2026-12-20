@@ -11,7 +11,7 @@
  *              which the proxy answers as 400 context_length_exceeded)
  *   error      anything else (another HTTP error, a timeout); retried once
  *
- *   node scripts/measure-context.mjs [--only id,id | --all] [--tools] [--place user|system]
+ *   node scripts/measure-context.mjs [--only id,id | --all [--skip id,id]] [--tools] [--place user|system]
  *        [--base-url http://127.0.0.1:3456/v1] [--api-key KEY] [--min 20000] [--max 2600000] [--json]
  *
  * Without --only or --all it measures the classic-route models whose limit is
@@ -127,7 +127,8 @@ async function measure(model) {
 
 const list = await fetch(`${base}/models`, { headers }).then((r) => r.json())
 const known = list.data.map((m) => m.id)
-const models = flag('all') ? known : (option('only')?.split(',') ?? DEFAULT_MODELS).filter((id) => known.includes(id))
+const skip = option('skip', '').split(',')
+const models = (flag('all') ? known : (option('only')?.split(',') ?? DEFAULT_MODELS)).filter((id) => known.includes(id) && !skip.includes(id))
 console.log(`context check through ${base}: ${models.join(', ')}`)
 const results = []
 for (const model of models) results.push(await measure(model))
