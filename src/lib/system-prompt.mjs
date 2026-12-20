@@ -6,7 +6,7 @@
  *   VENICE_WEB_SYSTEM_PROMPT=@/path/to/prompt.txt             from a file
  *
  * The per-model key is the model id in capitals with every other character
- * as `_` (`deepseek-v4-1-flash` -> `VENICE_WEB_SYSTEM_PROMPT_DEEPSEEK_V4_1_FLASH`)
+ * as `_` (`deepseek-v4-1-flash-1214` -> `VENICE_WEB_SYSTEM_PROMPT_DEEPSEEK_V4_1_FLASH_1214`)
  * and wins over the general one. A value starting with `@` names a file,
  * read at each request (multi-line prompts do not fit a settings line).
  * Nothing is added when the request already has a system (or developer)

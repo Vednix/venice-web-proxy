@@ -23,18 +23,18 @@ test('configDrift: a config from the original version is reported', () => {
   delete old['z-ai-glm-5-3-flash']
   old['deepseek-v4-1-flash-free'] = { name: 'DeepSeek V4.1 Flash Uncensored (web)', limit: { context: 524288, output: 32768 } }
   old['zai-org-glm-4.6'] = { name: 'GLM 4.6 (web)', limit: { context: 198000, output: 16384 } }
-  old['deepseek-v4-1-flash'].limit = { context: 1000000, output: 131072 }
+  old['deepseek-v4-1-flash-1214'].limit = { context: 1000000, output: 131072 }
   old['qwen3-coder-480b-a35b-instruct-turbo'].modalities = { input: ['text', 'image', 'pdf'], output: ['text'] }
   const drift = configDrift(old)
   assert.deepEqual(drift.missing, ['z-ai-glm-5-3-flash'])
   assert.deepEqual(drift.removed, ['deepseek-v4-1-flash-free', 'zai-org-glm-4.6'])
-  assert.deepEqual(drift.changed.sort(), ['deepseek-v4-1-flash', 'qwen3-coder-480b-a35b-instruct-turbo'])
+  assert.deepEqual(drift.changed.sort(), ['deepseek-v4-1-flash-1214', 'qwen3-coder-480b-a35b-instruct-turbo'])
   assert.match(describeDrift(drift), /1 new model\(s\) missing; 2 old id\(s\) still listed \(deepseek-v4-1-flash-free, zai-org-glm-4.6\); 2 model\(s\) with outdated limits/)
 })
 
 test('configDrift follows the forced chat route', () => {
   const agent = current()
-  assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
+  assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
 })
 
 test('staleConfigHint: old ids and prompts past the window, nothing for a normal request', () => {

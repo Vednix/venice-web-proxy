@@ -12,7 +12,7 @@
  * provider): a request naming a hidden model is still served, so an app that
  * remembers one keeps working. Pure.
  */
-import { EDIT_MODELS, IMAGE_MODELS, MODELS, routeFor, windowFor } from './models.mjs'
+import { EDIT_MODELS, IMAGE_MODELS, MODELS, MODEL_ALIASES, routeFor, windowFor } from './models.mjs'
 
 /** A model "reads a long prompt" when it really reads this many tokens or more. */
 export const LONG_CONTEXT_TOKENS = 100_000
@@ -44,6 +44,8 @@ export function parseSelection(value, all, { long = [] } = {}) {
     if (lower === 'all') return { ids: null, unknown: [] }
     if (lower === 'long') for (const id of long) wanted.add(id)
     else if (byLower.has(lower)) wanted.add(byLower.get(lower))
+    // an id Venice renamed or retired: its successor (MODEL_ALIASES)
+    else if (byLower.has(String(MODEL_ALIASES[lower] ?? '').toLowerCase())) wanted.add(byLower.get(MODEL_ALIASES[lower].toLowerCase()))
     else unknown.push(item)
   }
   return { ids: all.filter((id) => wanted.has(id)), unknown }

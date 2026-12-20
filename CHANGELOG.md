@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Model catalogue, 2026-12-20.** Venice replaced DeepSeek V4.1 Flash 1017
+  (`deepseek-v4-1-flash`, gone from its catalogue) with DeepSeek V4.1 Flash
+  1214: the proxy now lists `deepseek-v4-1-flash-1214` and
+  `deepseek-v4-1-flash-1214-classic` (1017's limits until measured). Nemotron
+  3 Nano 30B and Gemma 4 Uncensored are gone; Nemotron 3.5 Lightning 30B
+  (`nvidia-nemotron-3-5-lightning-30b-a3b`) is new. Old ids keep working
+  through `MODEL_ALIASES` (also in `VENICE_WEB_MODELS`); rerun the OpenCode
+  sync. A per-model system prompt set for the old DeepSeek id must be set
+  again for the new one. Image models are unchanged.
+
 - **Classic route: DeepSeek 1017 prompts past ~40k tokens are refused.** On
   2026-12-20 Venice answered `deepseek-v4-1-flash-classic` prompts past
   about 40k tokens with HTTP 413 `userPromptTooLong` (it read ~540k on

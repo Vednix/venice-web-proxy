@@ -4,6 +4,16 @@
  * unlimited for these in the web chat, and the web inference endpoint does not
  * bill them to the API balance - which is the whole point of this proxy.
  *
+ * Catalogue read again 2026-12-20 (Pro session, web model picker): Venice
+ * replaced DeepSeek V4.1 Flash 1017 (`deepseek-v4-1-flash`, gone from the
+ * catalogue) with `deepseek-v4-1-flash-1214`, shown without a price in both
+ * pickers (agentic: Auto, GLM 5.3 Flash, DeepSeek 1214 are the free ones).
+ * The 1214 entries keep 1017's measured limits until they are measured again.
+ * `nvidia-nemotron-3-nano-30b-a3b` and `gemma4-uncensored` are gone;
+ * `nvidia-nemotron-3-5-lightning-30b-a3b` is new and free; Nemotron 3 Ultra is
+ * marked "to be discontinued soon". The free image and edit models are
+ * unchanged.
+ *
  * `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash` (1017) are Pro-only and, like
  * every model here, `usesCredits: false` in `GET /api/app/models` (read live
  * from a Pro session on 2026-11-25; an earlier read had them `true`). Both
@@ -70,7 +80,7 @@
  */
 export const MODELS = {
   'deepseek-v4-1-flash-uncensored': { name: 'DeepSeek V4.1 Flash Uncensored (web)', route: 'agent', context: 524288, window: 300000, classicWindow: 35000, output: 131072, reasoning: true, vision: true },
-  'deepseek-v4-1-flash': { name: 'DeepSeek V4.1 Flash 1017 (web)', route: 'agent', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
+  'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
   'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 150000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
@@ -83,19 +93,18 @@ export const MODELS = {
   // not). They read ~540k / ~570k until then. GLM is set the same until it is
   // measured. `upstream` is the id sent to Venice. DeepSeek Uncensored has no
   // such variant: the classic route reads only ~36k tokens of it.
-  'deepseek-v4-1-flash-classic': { name: 'DeepSeek V4.1 Flash 1017 Classic (web)', upstream: 'deepseek-v4-1-flash', route: 'classic', context: 1000000, window: 38000, output: 131072, reasoning: true, vision: true },
+  'deepseek-v4-1-flash-1214-classic': { name: 'DeepSeek V4.1 Flash 1214 Classic (web)', upstream: 'deepseek-v4-1-flash-1214', route: 'classic', context: 1000000, window: 38000, output: 131072, reasoning: true, vision: true },
   'z-ai-glm-5-3-flash-classic': { name: 'GLM 5.3 Flash Classic (web)', upstream: 'z-ai-glm-5-3-flash', route: 'classic', context: 1048576, window: 38000, output: 131072, reasoning: true, vision: true },
   'zai-org-glm-4.7-app': { name: 'GLM 4.7 (web)', context: 198000, window: 40000, output: 16384, reasoning: false, vision: false },
   'olafangensan-glm-4.7-flash-heretic': { name: 'GLM 4.7 Flash Heretic (web)', context: 200000, window: 40000, output: 24000, reasoning: true, vision: false },
   'qwen3-coder-480b-a35b-instruct-turbo': { name: 'Qwen 3 Coder 480B Turbo (web)', context: 256000, window: 40000, output: 65536, reasoning: false, vision: false },
   'qwen3-vl-235b-a22b': { name: 'Qwen3 VL 235B (web)', context: 128000, window: 40000, output: 16384, reasoning: false, vision: true },
   'nvidia-nemotron-3-ultra-550b-a55b': { name: 'NVIDIA Nemotron 3 Ultra (web)', context: 256000, window: 40000, output: 32768, reasoning: true, vision: false },
-  'nvidia-nemotron-3-nano-30b-a3b': { name: 'NVIDIA Nemotron 3 Nano 30B (web)', context: 128000, window: 40000, output: 16384, reasoning: false, vision: false },
+  'nvidia-nemotron-3-5-lightning-30b-a3b': { name: 'NVIDIA Nemotron 3.5 Lightning 30B (web)', context: 262144, window: 40000, output: 32768, reasoning: true, vision: false },
   'venice-uncensored-1-2': { name: 'Venice Uncensored 1.2 (web)', context: 128000, window: 40000, output: 8192, reasoning: false, vision: true },
   'venice-uncensored-role-play': { name: 'Venice Role Play Uncensored (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: false },
   'google-gemma-4-31b-it': { name: 'Gemma 4 31B Instruct (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
   'google-gemma-4-26b-a4b-it': { name: 'Gemma 4 26B A4B Instruct (web)', context: 256000, window: 40000, output: 8192, reasoning: true, vision: true },
-  'gemma4-uncensored': { name: 'Gemma 4 Uncensored (web)', context: 256000, window: 40000, output: 8192, reasoning: false, vision: true },
   'aion-labs-aion-3-0': { name: 'Aion 3.0 (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
   'aion-labs-aion-3-0-mini': { name: 'Aion 3.0 Mini (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
   'deepseek-ai-DeepSeek-V3.2': { name: 'DeepSeek V3.2 (web)', context: 160000, window: 40000, output: 32768, reasoning: true, vision: false },
@@ -133,6 +142,13 @@ export const DEFAULT_MODEL = 'deepseek-v4-1-flash-uncensored'
  */
 export const MODEL_ALIASES = {
   'deepseek-v4-1-flash-free': 'deepseek-v4-1-flash-uncensored',
+  // gone from the catalogue on 2026-12-20; their successors (DeepSeek 1214,
+  // Nemotron 3.5 Lightning 30B) or the closest free model (the TEE Gemma 4
+  // Uncensored) answer instead
+  'deepseek-v4-1-flash': 'deepseek-v4-1-flash-1214',
+  'deepseek-v4-1-flash-classic': 'deepseek-v4-1-flash-1214-classic',
+  'nvidia-nemotron-3-nano-30b-a3b': 'nvidia-nemotron-3-5-lightning-30b-a3b',
+  'gemma4-uncensored': 'e2ee-gemma-4-26b-a4b-uncensored-p',
   // answered HTTP 500 on the classic route every time (2026-11-25, 6 tries) and
   // was DeepSeek on the agent route; the same model without TEE works
   'e2ee-qwen3-8-27b': 'qwen-3-8-27b',

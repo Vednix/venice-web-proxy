@@ -282,7 +282,7 @@ The error body names the offending field/path; compare it with `docs/PROTOCOL.md
 
 ## `temperature`/`top_p`/`max_tokens` are ignored
 
-Only on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash`): Venice's agent ignores them. The classic-route models honour them, including `deepseek-v4-1-flash-classic` and `z-ai-glm-5-3-flash-classic`, the same models on the classic route ([MODELS.md](MODELS.md)).
+Only on the agent route (`deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash-1214`, `z-ai-glm-5-3-flash`): Venice's agent ignores them. The classic-route models honour them, including `deepseek-v4-1-flash-1214-classic` and `z-ai-glm-5-3-flash-classic`, the same models on the classic route ([MODELS.md](MODELS.md)).
 
 ## `Upstream error (422)` or `(400)` after the app opened a picture
 

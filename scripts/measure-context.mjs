@@ -38,7 +38,7 @@ const MIN = Number(option('min', '20000'))
 const MAX = Number(option('max', '2600000'))
 const place = option('place', 'user')
 const withTools = flag('tools')
-const DEFAULT_MODELS = ['deepseek-v4-1-flash-classic', 'z-ai-glm-5-3-flash-classic', 'qwen-3-8-27b', 'qwen3-6-27b', 'zai-org-glm-5.2']
+const DEFAULT_MODELS = ['deepseek-v4-1-flash-1214-classic', 'z-ai-glm-5-3-flash-classic', 'qwen-3-8-27b', 'qwen3-6-27b', 'zai-org-glm-5.2', 'nvidia-nemotron-3-5-lightning-30b-a3b']
 
 const TOOLS = Array.from({ length: 12 }, (_, i) => ({
   type: 'function',

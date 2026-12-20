@@ -10,7 +10,7 @@ const noFile = () => {
 }
 
 test('systemPromptKey: capitals, everything else _', () => {
-  assert.equal(systemPromptKey('deepseek-v4-1-flash'), 'VENICE_WEB_SYSTEM_PROMPT_DEEPSEEK_V4_1_FLASH')
+  assert.equal(systemPromptKey('deepseek-v4-1-flash-1214'), 'VENICE_WEB_SYSTEM_PROMPT_DEEPSEEK_V4_1_FLASH_1214')
   assert.equal(systemPromptKey('zai-org-glm-5.2'), 'VENICE_WEB_SYSTEM_PROMPT_ZAI_ORG_GLM_5_2')
 })
 

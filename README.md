@@ -144,13 +144,13 @@ wire_api = "chat"
 
 | For | Model | Reads up to |
 | --- | --- | --- |
-| Long coding sessions, best overall | `deepseek-v4-1-flash` | ~580k tokens |
+| Long coding sessions, best overall | `deepseek-v4-1-flash-1214` | ~580k tokens |
 | The largest context | `z-ai-glm-5-3-flash` | ~640k tokens |
 | Everyday use, fewest refusals (default) | `deepseek-v4-1-flash-uncensored` | ~300k tokens |
 | Pictures and screenshots | `qwen3-vl-235b-a22b` | ~40k tokens |
 | Quick short tasks | `qwen3-coder-480b-a35b-instruct-turbo` | ~40k tokens |
 
-Most other models read only about 40k tokens (a long conversation gets cut from the start), so for long work stay with the first three. Every model, the measured limits and what "route" means: [docs/MODELS.md](docs/MODELS.md). `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash` are free on Pro in the website's model picker even though Venice's catalogue marks them as billed: watch your credit balance the first time.
+Most other models read only about 40k tokens (a long conversation gets cut from the start), so for long work stay with the first three. Every model, the measured limits and what "route" means: [docs/MODELS.md](docs/MODELS.md). `deepseek-v4-1-flash-1214` and `z-ai-glm-5-3-flash` are free on Pro in the website's model picker even though Venice's catalogue marks them as billed: watch your credit balance the first time.
 
 Too many models in your app's list? Menu → *Choose which models your apps see*: all of them (the default), only the ones that read long prompts, or a few you pick, for text and image models separately.
 

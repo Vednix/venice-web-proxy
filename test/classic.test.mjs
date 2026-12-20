@@ -39,11 +39,11 @@ const PONG = [
 
 test('routes: only the three models the agent route runs stay on it', () => {
   const agent = Object.keys(MODELS).filter((id) => routeFor(id) === 'agent')
-  assert.deepEqual(agent.sort(), ['deepseek-v4-1-flash', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
+  assert.deepEqual(agent.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
   assert.equal(routeFor('qwen3-5-35b-a3b'), 'classic')
   assert.equal(routeFor('qwen3-5-35b-a3b', 'agent'), 'agent')
-  assert.equal(routeFor('deepseek-v4-1-flash', 'classic'), 'classic')
-  assert.equal(routeFor('deepseek-v4-1-flash', 'auto'), 'agent')
+  assert.equal(routeFor('deepseek-v4-1-flash-1214', 'classic'), 'classic')
+  assert.equal(routeFor('deepseek-v4-1-flash-1214', 'auto'), 'agent')
   assert.equal(CLASSIC_PATH, '/api/inference/chat')
 })
 
@@ -330,7 +330,7 @@ test('collectStream notices an agent-route compaction and keeps its summary out 
 })
 
 test('agent-route models: the window stops before Venice compacts, the classic window applies when forced', () => {
-  for (const id of ['deepseek-v4-1-flash-uncensored', 'deepseek-v4-1-flash', 'z-ai-glm-5-3-flash']) {
+  for (const id of ['deepseek-v4-1-flash-uncensored', 'deepseek-v4-1-flash-1214', 'z-ai-glm-5-3-flash']) {
     const model = MODELS[id]
     assert.ok(model.window < model.context, id)
     // the compaction trigger counts characters: ~77% of the context at 3.2 characters a token,
@@ -374,7 +374,7 @@ test('classicReader: the 900-second wall-clock cut is an error, not a finished a
 
 test('route variants: the -classic ids send the base model on the classic route', async () => {
   const { upstreamId } = await import('../src/lib/models.mjs')
-  for (const [variant, base] of [['deepseek-v4-1-flash-classic', 'deepseek-v4-1-flash'], ['z-ai-glm-5-3-flash-classic', 'z-ai-glm-5-3-flash']]) {
+  for (const [variant, base] of [['deepseek-v4-1-flash-1214-classic', 'deepseek-v4-1-flash-1214'], ['z-ai-glm-5-3-flash-classic', 'z-ai-glm-5-3-flash']]) {
     assert.equal(upstreamId(variant), base)
     assert.equal(upstreamId(base), base)
     assert.equal(routeFor(variant), 'classic')

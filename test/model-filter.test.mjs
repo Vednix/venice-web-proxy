@@ -22,7 +22,7 @@ const all = Object.keys(MODELS)
 
 test('long: the models that really read a long prompt', () => {
   const long = longContextModels()
-  assert.ok(long.includes('deepseek-v4-1-flash') && long.includes('z-ai-glm-5-3-flash') && long.includes('deepseek-v4-1-flash-uncensored'))
+  assert.ok(long.includes('deepseek-v4-1-flash-1214') && long.includes('z-ai-glm-5-3-flash') && long.includes('deepseek-v4-1-flash-uncensored'))
   assert.ok(!long.includes('qwen3-vl-235b-a22b'), 'reads ~40k')
   for (const id of long) assert.ok(readsTokens(id) >= LONG_CONTEXT_TOKENS)
   // forced onto the classic route, DeepSeek Uncensored reads only ~35k
@@ -45,7 +45,7 @@ test('selectionValue and parseNumbers', () => {
   assert.equal(selectionValue(all, all, { long }), 'all')
   assert.equal(selectionValue([], all, { long }), 'none')
   assert.equal(selectionValue([...long].reverse(), all, { long }), 'long')
-  assert.equal(selectionValue(['qwen3-vl-235b-a22b', 'deepseek-v4-1-flash'], all, { long }), 'deepseek-v4-1-flash,qwen3-vl-235b-a22b')
+  assert.equal(selectionValue(['qwen3-vl-235b-a22b', 'deepseek-v4-1-flash-1214'], all, { long }), 'deepseek-v4-1-flash-1214,qwen3-vl-235b-a22b')
   assert.deepEqual(parseNumbers('3, 1-2  5', 5), [0, 1, 2, 4])
   assert.equal(parseNumbers('0', 5), null)
   assert.equal(parseNumbers('6', 5), null)
@@ -54,7 +54,7 @@ test('selectionValue and parseNumbers', () => {
 
 test('/v1/models and /v1/images/models list only the chosen models', () => {
   assert.equal(modelList({}).data.length, all.length)
-  assert.deepEqual(modelList({ VENICE_WEB_MODELS: 'deepseek-v4-1-flash,z-ai-glm-5-3-flash' }).data.map((m) => m.id), ['deepseek-v4-1-flash', 'z-ai-glm-5-3-flash'])
+  assert.deepEqual(modelList({ VENICE_WEB_MODELS: 'deepseek-v4-1-flash,z-ai-glm-5-3-flash' }).data.map((m) => m.id), ['deepseek-v4-1-flash-1214', 'z-ai-glm-5-3-flash'])
   assert.equal(modelList({ VENICE_WEB_MODELS: 'none' }).data.length, 0)
   const images = imageModelCatalog('studio', visibleImageModels({ VENICE_WEB_IMAGE_MODELS: 'z-image-turbo,firered-image-edit' }))
   assert.deepEqual(images.generation.data.map((m) => m.id), ['z-image-turbo'])
@@ -113,7 +113,7 @@ test('sync: a proxy on another machine decides with its own /v1/models', async (
   const server = http.createServer((req, res) => {
     seenKey = req.headers.authorization
     res.writeHead(200, { 'content-type': 'application/json' })
-    res.end(JSON.stringify({ object: 'list', data: [{ id: 'deepseek-v4-1-flash' }, { id: 'gone-model' }] }))
+    res.end(JSON.stringify({ object: 'list', data: [{ id: 'deepseek-v4-1-flash-1214' }, { id: 'gone-model' }] }))
   })
   // 127.0.0.2 is loopback on Linux but not "this machine's proxy" to the sync
   try {
@@ -125,7 +125,7 @@ test('sync: a proxy on another machine decides with its own /v1/models', async (
   // made per run: a fixed key literal reads as a leaked secret to scanners
   const key = `test-${randomUUID()}`
   const written = await runSync({}, '--base-url', `http://127.0.0.2:${server.address().port}/v1`, '--api-key', key)
-  assert.deepEqual(Object.keys(written.provider['venice-web'].models), ['deepseek-v4-1-flash'])
+  assert.deepEqual(Object.keys(written.provider['venice-web'].models), ['deepseek-v4-1-flash-1214'])
   assert.equal(seenKey, `Bearer ${key}`)
 })
 

@@ -142,11 +142,10 @@ test('vision is advertised only where the model itself read the picture', () => 
   // the classic route answers images for the other models with Qwen 3.5 35B
   const vision = Object.entries(MODELS).filter(([, model]) => model.vision).map(([id]) => id)
   assert.deepEqual(vision.sort(), [
-    'deepseek-v4-1-flash',
-    'deepseek-v4-1-flash-classic',
+    'deepseek-v4-1-flash-1214',
+    'deepseek-v4-1-flash-1214-classic',
     'deepseek-v4-1-flash-uncensored',
     'e2ee-qwen3-vl-30b-a3b-p',
-    'gemma4-uncensored',
     'google-gemma-4-26b-a4b-it',
     'google-gemma-4-31b-it',
     'qwen-3-8-27b',

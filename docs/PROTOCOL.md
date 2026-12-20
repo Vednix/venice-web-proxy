@@ -290,7 +290,7 @@ Classic route (`/api/inference/chat`, `enableLargeContextChat: true`); the route
 | `deepseek-v4-1-flash` | up to 540k | the last ~550k kept (first marker seen: 41 at 750k, 81 at 950k, 89 at 990k) |
 | `z-ai-glm-5-3-flash` | up to 570k | the last ~580k kept (34 at 750k, 75 at 950k, 91 at 1030k) |
 
-**Changed by 2026-12-20: the classic route refuses long DeepSeek 1017 prompts.** Through the proxy (`deepseek-v4-1-flash-classic`, `stream: false`, repeated text in a system message, one short user message), 150,000 characters (`usage.prompt_tokens` 37,513) answered, 400,000 and 1,200,000 got HTTP 413 from Venice before any stream:
+**Changed by 2026-12-20: the classic route refuses long DeepSeek 1017 prompts.** Note: by then `deepseek-v4-1-flash` (1017) was gone from Venice's catalogue, replaced by `deepseek-v4-1-flash-1214`, so these requests asked for an id Venice no longer lists, and which model answered is not known; the limit has to be measured again on 1214. Through the proxy (`deepseek-v4-1-flash-classic`, `stream: false`, repeated text in a system message, one short user message), 150,000 characters (`usage.prompt_tokens` 37,513) answered, 400,000 and 1,200,000 got HTTP 413 from Venice before any stream:
 
 ```
 {"error":"userPromptTooLong","venice_request_id":"…"}
