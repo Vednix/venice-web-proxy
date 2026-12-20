@@ -457,7 +457,8 @@ async function askJudge(body, message, signal) {
   const timeout = AbortSignal.timeout(judgeTimeoutMs)
   const route = routeFor(model, chatRoute)
   try {
-    const response = await sendChat(buildJudgeRequest(body, message, model), { route, images: [], media: [] }, signal ? AbortSignal.any([signal, timeout]) : timeout)
+    const request = { ...buildJudgeRequest(body, message, model), modelId: upstreamId(model, route) }
+    const response = await sendChat(request, { route, images: [], media: [] }, signal ? AbortSignal.any([signal, timeout]) : timeout)
     if (!response.ok) {
       await response.body?.cancel()
       warn(`  ~ judge: HTTP ${response.status}, keeping the reply`)
@@ -593,7 +594,9 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
   }
 
   if (!state.terminal) throw new Error('the Venice stream ended before response.completed')
-  if (state.servedModel && state.servedModel !== upstreamId(body.model)) warn(`   ~ asked for ${upstreamId(body.model)}, Venice answered with ${state.servedModel}`)
+  // the agent route may name the model by its catalogue id or its agent id
+  const asked = upstreamId(body.model, mapping.route)
+  if (state.servedModel && state.servedModel !== asked && state.servedModel !== upstreamId(body.model)) warn(`   ~ asked for ${asked}, Venice answered with ${state.servedModel}`)
   if (state.compacted) {
     warn(`   ~ Venice compacted the prompt of ${body.model} (${state.compacted.originalTokens ?? '?'} estimated tokens, summary of ${state.compacted.summaryChars} characters)`)
   }
@@ -977,9 +980,11 @@ async function handleChat(req, res) {
   body = withDefaultSystemPrompt(body, configured.prompt)
   const mapping = toVeniceRequest(body, { reasoning: reasoningOverride })
   mapping.route = routeFor(body.model, chatRoute)
+  mapping.request.modelId = upstreamId(body.model, mapping.route)
   // the same request without the images Venice refused (collectWithoutRefusedImages)
   mapping.rebuild = (refused) => {
     const next = toVeniceRequest(body, { reasoning: reasoningOverride, refused })
+    next.request.modelId = upstreamId(body.model, mapping.route)
     deepStripNulls(next.request)
     Object.assign(mapping, { request: next.request, images: next.images, files: next.files, media: next.media })
   }

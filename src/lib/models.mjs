@@ -80,7 +80,9 @@
  */
 export const MODELS = {
   'deepseek-v4-1-flash-uncensored': { name: 'DeepSeek V4.1 Flash Uncensored (web)', route: 'agent', context: 524288, window: 300000, classicWindow: 35000, output: 131072, reasoning: true, vision: true },
-  'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
+  // the agent route runs 1214 under the old id (the web app's agent picker,
+  // 2026-12-20): sent as `deepseek-v4-1-flash-1214` it answers with Uncensored
+  'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
   'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 150000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
@@ -129,8 +131,12 @@ export function routeFor(id, override = 'auto') {
 /** Whether model `id` follows a custom system prompt (see `systemPrompt` above). */
 export const followsSystemPrompt = (id) => MODELS[id]?.systemPrompt !== false
 
-/** The model id Venice gets for `id`: a route variant's `upstream`, else `id`. */
-export const upstreamId = (id) => MODELS[id]?.upstream ?? id
+/**
+ * The model id Venice gets for `id` on `route`: `agentUpstream` on the agent
+ * route when the model has one (the agent picker can name a model differently
+ * from the catalogue), else a route variant's `upstream`, else `id`.
+ */
+export const upstreamId = (id, route) => (route === 'agent' && MODELS[id]?.agentUpstream) || (MODELS[id]?.upstream ?? id)
 
 /**
  * Models the web catalogue (`GET /api/app/models`) flags `proOnly: true`, read

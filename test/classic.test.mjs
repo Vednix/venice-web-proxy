@@ -389,3 +389,12 @@ test('route variants: the -classic ids send the base model on the classic route'
   // every upstream id is a real catalogue model, never another variant
   for (const model of Object.values(MODELS)) if (model.upstream) assert.ok(MODELS[model.upstream] && !MODELS[model.upstream].upstream)
 })
+
+test('upstreamId: DeepSeek 1214 goes to the agent route under its agent id, to the classic route under its own', async () => {
+  const { upstreamId } = await import('../src/lib/models.mjs')
+  assert.equal(upstreamId('deepseek-v4-1-flash-1214', 'agent'), 'deepseek-v4-1-flash')
+  assert.equal(upstreamId('deepseek-v4-1-flash-1214', 'classic'), 'deepseek-v4-1-flash-1214')
+  assert.equal(upstreamId('deepseek-v4-1-flash-1214'), 'deepseek-v4-1-flash-1214')
+  assert.equal(upstreamId('deepseek-v4-1-flash-1214-classic', 'classic'), 'deepseek-v4-1-flash-1214')
+  assert.equal(upstreamId('deepseek-v4-1-flash-uncensored', 'agent'), 'deepseek-v4-1-flash-uncensored')
+})
