@@ -20,7 +20,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { apiKey, chatRoute, configDir, host, isLoopback, opencodeConfig, port, providerID, sessionFile, transport } from './lib/config.mjs'
 import { curlTlsArgs, findCurl } from './lib/curl.mjs'
-import { MODELS, configDrift, describeDrift, routeFor } from './lib/models.mjs'
+import { MODELS, configDrift, describeDrift, proOnly, routeFor } from './lib/models.mjs'
+import { describePlan } from './lib/plan.mjs'
 import { warn } from './lib/log.mjs'
 import { accountProblem, probeAccount } from './lib/venice.mjs'
 import { visibleTextModels } from './lib/model-filter.mjs'
@@ -34,6 +35,22 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 export function menuHint(action, platform = process.platform, installDir = root) {
   if (platform === 'win32') return `open "Venice Web Proxy" in the Start menu and pick "${action}"`
   return `run  venice-web-proxy  (or  sh ${path.join(installDir, 'install.sh')})  and pick "${action}"`
+}
+
+/**
+ * What the doctor says about the Venice plan (`/health?check=venice` reads it
+ * inside the proxy; an older proxy or a doctor without one says nothing):
+ * the plan, and on a free account the listed models that need Pro.
+ */
+export function planNotes(plan, visible = []) {
+  if (!plan) return []
+  if (plan.error) return [`could not read the Venice plan: ${plan.detail}`]
+  const notes = [`Venice plan: ${describePlan(plan)}`]
+  const pro = visible.filter((id) => proOnly(id))
+  if (plan.pro === false && pro.length) {
+    notes.push(`${pro.length} listed model(s) need Pro on Venice: ${pro.join(', ')}; ${menuHint('Choose which models your apps see')}`)
+  }
+  return notes
 }
 
 /** The advice for each way the Venice login can fail. */
@@ -156,6 +173,7 @@ async function main() {
       }
     }
     check(venice.state === 'ok', 'the venice.ai login still works', venice.state === 'ok' ? (venice.account ?? '') : venice.detail, accountAdvice(venice.state))
+    for (const line of planNotes(venice.plan, visibleTextModels(process.env, chatRoute))) info(line)
   }
 
   check(

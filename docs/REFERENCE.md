@@ -16,10 +16,11 @@ The proxy exposes:
 
 | Route | Purpose |
 | --- | --- |
-| `GET /health` | liveness + signed-in account (without the API key: only whether it is up) |
-| `GET /v1/models` | the free web catalogue (the models `VENICE_WEB_MODELS` lists). Besides OpenAI's fields each entry has `context_length` (what the model really reads), `max_output_tokens`, `capabilities` (`tools`, `reasoning`, `vision`, `documents`), `architecture.input_modalities` and `supported_parameters` (`reasoning_effort` on reasoning models; `temperature`/`top_p`/`max_tokens` only on the classic route), as other OpenAI-compatible servers add them |
+| `GET /health` | liveness + signed-in account (without the API key: only whether it is up); `?check=venice` also asks Venice whether the login works and reads the account's plan (`venice.plan`) |
+| `GET /v1/models` | the free web catalogue (the models `VENICE_WEB_MODELS` lists). Besides OpenAI's fields each entry has `context_length` (what the model really reads), `max_output_tokens`, `capabilities` (`tools`, `reasoning`, `vision`, `documents`), `architecture.input_modalities`, `pro_only` (the model needs a Venice Pro account) and `supported_parameters` (`reasoning_effort` on reasoning models; `temperature`/`top_p`/`max_tokens` only on the classic route), as other OpenAI-compatible servers add them |
 | `POST /v1/chat/completions` | streaming and non-streaming chat, with tool emulation |
 | `POST /v1/images/generations`, `/v1/images/edits`, `GET /v1/images/models` | [image generation and editing](IMAGES.md) |
+| `GET /v1/usage` | pictures this proxy made today, plus `account` (Venice plan: `plan`, `pro`, `subscription` with `expires_at` and `payment_failed`) and `venice_limits` (what Venice says is left on the account: `chat`, `conversation`, `image`, `inpaint`, `scrape`, each `remaining` and `resets_at`), read at most every 10 minutes |
 | `POST /reload` | drop cached token/attestation (after re-login) |
 
 Full details, including the exact request/response shapes and the tool-emulation protocol, are in [docs/PROTOCOL.md](PROTOCOL.md).

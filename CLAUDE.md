@@ -24,7 +24,8 @@ src/log-settings.mjs          VENICE_WEB_LOG_LEVEL (standard/full/errors/off) an
 src/lib/config.mjs            paths, endpoints, tunables (all env-overridable)
 src/lib/models.mjs            free web model catalogue
 src/lib/model-filter.mjs      VENICE_WEB_MODELS / VENICE_WEB_IMAGE_MODELS: which models /v1/models, /v1/images/models and the sync list (pure)
-src/lib/venice.mjs            session file, Clerk JWT, attestation, upstream fetch
+src/lib/venice.mjs            session file, Clerk JWT, attestation, upstream fetch, account plan (`accountPlan()`)
+src/lib/plan.mjs              the account's plan from the `/api/user/session` token: Pro or not, failed renewal, rate limits (pure)
 src/lib/classic.mjs           classic chat route: request conversion, line-stream reader, document helpers (pure)
 src/lib/curl.mjs              curl transport for the inference host (Cloudflare blocks Node's fetch there)
 src/lib/imagegen.mjs          image generation/editing: agent instructions, image event reader (pure)
@@ -73,6 +74,7 @@ test/sync.test.mjs            OpenCode config drift, stale-config hints, sync ou
 test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / x-api-key, /health without the account
 test/tokens.test.mjs          prompt token estimate: images by pixels not bytes, documents, long text, tool calls
 test/log.test.mjs             log levels; log lines keep no conversation text below level full
+test/plan.test.mjs            plan from the session token, Pro-only models, doctor notes
 test/prompt-too-long.test.mjs  413 userPromptTooLong -> 400 context_length_exceeded; classic windows under the refusal
 test/smoke.mjs                end-to-end check against a running proxy
 scripts/stress/               multilingual OpenCode stress tasks with their own verification (not in npm test)

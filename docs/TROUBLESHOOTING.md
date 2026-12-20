@@ -125,6 +125,10 @@ node src/sync.mjs            # rewrite the provider entry
 
 Then check `~/.config/opencode/opencode.json` contains `provider.venice-web` with `options.baseURL` pointing at your port. If you run OpenCode with a project-level `opencode.json`, run `sync --config ./opencode.json` too.
 
+## A model stopped answering after Venice Pro ended
+
+About two thirds of the models here are Pro-only on Venice (`pro_only: true` in `/v1/models` and `/v1/images/models`). A free account keeps `deepseek-v4-1-flash-uncensored` on the agent route, `olafangensan-glm-4.7-flash-heretic`, `qwen3-coder-480b-a35b-instruct-turbo`, `venice-uncensored-1-2` and the two Nemotron models on the classic route, `z-image-turbo` for pictures and both edit models. The doctor shows the plan (`Venice plan: …`) and, on a free account, which of the listed models need Pro; pick the free ones in the menu (*Choose which models your apps see*). After a failed renewal Venice keeps Pro for a grace period: the doctor says so, and the proxy logs a line when the plan changes.
+
 ## Port already in use
 
 The installer checks the port before it starts the service, and on Linux

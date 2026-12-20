@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The Venice plan is shown, and Pro-only models are marked.** The doctor
+  prints the account's plan (and when a renewal payment failed), `GET
+  /health?check=venice` and `GET /v1/usage` carry it, and `/v1/usage` adds
+  what Venice says is left on the account (`venice_limits`). `/v1/models`
+  and `/v1/images/models` mark the models that need Pro (`pro_only`); on a
+  free account the doctor lists the ones still selected, and the proxy logs
+  a line when one is asked for. Nothing private is read: only the plan
+  fields of the account token.
+
 - **Errors say what failed, and only a real sign-out is a `401`.** A
   Cloudflare challenge and a failing or busy Clerk used to come back as
   `401`, which OpenCodex, Codex and other apps show as "the provider

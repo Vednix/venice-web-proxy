@@ -34,7 +34,7 @@ import {
   toVeniceRequest,
   withRetryReminder,
 } from './emulate.mjs'
-import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, followsSystemPrompt, resolveModelId, routeFor, staleConfigHint, upstreamId, windowFor } from './models.mjs'
+import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, followsSystemPrompt, proOnly, resolveModelId, routeFor, staleConfigHint, upstreamId, windowFor } from './models.mjs'
 import {
   CLASSIC_PATH,
   answerStarted,
@@ -49,7 +49,7 @@ import {
 import { debugRaw, excerpt, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
 import { visibleImageModels, visibleTextModels } from './model-filter.mjs'
-import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, UpstreamUnavailableError, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat, upstreamFailure } from './venice.mjs'
+import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, UpstreamUnavailableError, accountPlan, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat, upstreamFailure } from './venice.mjs'
 import {
   ImageRequestError,
   agentRequest,
@@ -66,6 +66,7 @@ import {
   seedsFor,
 } from './imagegen.mjs'
 import { imageModelCatalog } from './image-catalog.mjs'
+import { describePlan } from './plan.mjs'
 import { configuredSystemPrompt, withDefaultSystemPrompt } from './system-prompt.mjs'
 import { isBlankImage } from './blank-image.mjs'
 import { parseLimit, parseResetTime, recordLimited, recordUsage, recordVeniceHeaders, usageHeaders, usageReport } from './usage.mjs'
@@ -182,6 +183,7 @@ export function modelList(env = process.env) {
           name: model.name,
           context_length: windowFor(model, route) ?? model.context,
           max_output_tokens: model.output,
+          pro_only: proOnly(id),
           capabilities: { tools: true, reasoning: !!model.reasoning, vision: !!model.vision, documents: model.documents !== false },
           architecture: { input_modalities: input, output_modalities: ['text'] },
           // the agent route ignores temperature, top_p and max_tokens (docs/PROTOCOL.md §2d)
@@ -665,6 +667,42 @@ function trackUsage(change) {
 
 export const currentUsageReport = () => usageReport(usageState, { now: Date.now(), resetMinutes, limits: usageLimits })
 
+/** How long a read of the account's plan is reused. */
+const PLAN_TTL_MS = 10 * 60 * 1000
+let planCache = null
+
+/**
+ * The account's Venice plan (`accountPlan()`), read at most every
+ * `PLAN_TTL_MS` unless `force`; with `checked_at`. A failed read answers
+ * `{ error, detail }` and is not kept.
+ */
+export async function currentPlan({ force = false } = {}) {
+  if (!force && planCache && Date.now() - planCache.at < PLAN_TTL_MS) return planCache.value
+  try {
+    const value = { ...(await accountPlan()), checked_at: new Date().toISOString() }
+    if (planCache?.value?.plan && value.plan !== planCache.value.plan) warn(`   ~ the Venice plan changed: ${planCache.value.plan} -> ${value.plan}`)
+    planCache = { at: Date.now(), value }
+    return value
+  } catch (error) {
+    return { error: upstreamFailure(error).code, detail: error.message }
+  }
+}
+
+/** `GET /v1/usage`: this proxy's picture counts, plus the account's plan and Venice's own remaining limits. */
+async function usageWithPlan() {
+  const report = currentUsageReport()
+  const plan = await currentPlan()
+  if (plan.error) return { ...report, account: { error: plan.error, detail: plan.detail } }
+  const { limits, ...account } = plan
+  return { ...report, account, venice_limits: limits }
+}
+
+/** A log line when a Pro-only model is asked for on an account the last plan read says is free. */
+function noteProOnly(model) {
+  const plan = planCache?.value
+  if (plan?.pro === false && proOnly(model)) warn(`   ~ ${model} is Pro-only on Venice and this account is ${describePlan(plan)}; Venice may refuse it or answer with another model`)
+}
+
 /** What is left of `kind` today, as response headers of an image answer. */
 function setUsageHeaders(res, kind) {
   for (const [name, value] of Object.entries(usageHeaders(currentUsageReport(), kind))) res.setHeader(name, value)
@@ -980,6 +1018,8 @@ async function handleChat(req, res) {
     `-> ${body.model} (${mapping.route}) • ${body.messages?.length ?? 0} msgs • ${names.length} tools${names.length ? ` [${names.join(',')}]` : ''}${mapping.images.length ? ` • ${mapping.images.length} image(s)` : ''}${mapping.files.length ? ` • ${mapping.files.length} file(s) [${mapping.files.map((file) => file.filename).join(',')}]` : ''} • stream=${body.stream !== false}`,
   )
 
+  noteProOnly(body.model)
+
   const abort = new AbortController()
   req.on('aborted', () => abort.abort())
 
@@ -1105,7 +1145,7 @@ export function createServer({ apiKey = configApiKey } = {}) {
         if (url.searchParams.get('check') === 'venice') {
           try {
             const account = await probeAccount()
-            body.venice = { state: 'ok', account: account.email ?? null }
+            body.venice = { state: 'ok', account: account.email ?? null, plan: await currentPlan({ force: true }) }
           } catch (error) {
             body.venice = accountProblem(error)
           }
@@ -1126,7 +1166,7 @@ export function createServer({ apiKey = configApiKey } = {}) {
       }
 
       if (req.method === 'GET' && (url.pathname === '/v1/usage' || url.pathname === '/usage')) {
-        return json(res, 200, currentUsageReport())
+        return json(res, 200, await usageWithPlan())
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/images/generations')) {

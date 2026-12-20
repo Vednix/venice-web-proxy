@@ -132,6 +132,42 @@ export const followsSystemPrompt = (id) => MODELS[id]?.systemPrompt !== false
 /** The model id Venice gets for `id`: a route variant's `upstream`, else `id`. */
 export const upstreamId = (id) => MODELS[id]?.upstream ?? id
 
+/**
+ * Models the web catalogue (`GET /api/app/models`) flags `proOnly: true`, read
+ * 2026-12-20. A free account has the others: on the agent route only
+ * `deepseek-v4-1-flash-uncensored`, and `z-image-turbo` for pictures; both edit
+ * models are free. Keyed by the id Venice gets (`upstreamId()`).
+ */
+export const PRO_ONLY_MODELS = new Set([
+  'deepseek-v4-1-flash-1214',
+  'z-ai-glm-5-3-flash',
+  'qwen-3-8-27b',
+  'qwen3-6-27b',
+  'qwen3-5-35b-a3b',
+  'zai-org-glm-5.2',
+  'zai-org-glm-4.7-app',
+  'qwen3-vl-235b-a22b',
+  'venice-uncensored-role-play',
+  'google-gemma-4-31b-it',
+  'google-gemma-4-26b-a4b-it',
+  'aion-labs-aion-3-0',
+  'aion-labs-aion-3-0-mini',
+  'deepseek-ai-DeepSeek-V3.2',
+  'e2ee-qwen3-6-35b-a3b',
+  'e2ee-gemma-4-26b-a4b-uncensored-p',
+  'e2ee-qwen-2-5-7b-p',
+  'e2ee-qwen3-vl-30b-a3b-p',
+  'chroma',
+  'wai-illu',
+  'krea-2-turbo',
+  'stable-diffusion-3.5-rev2',
+  'lustify-sdxl',
+  'lustify-v8',
+])
+
+/** Whether model `id` (text, image or edit; route variants too) needs a Pro account. */
+export const proOnly = (id) => PRO_ONLY_MODELS.has(upstreamId(id))
+
 /** Default model, used by the installer and `sync --default`. */
 export const DEFAULT_MODEL = 'deepseek-v4-1-flash-uncensored'
 

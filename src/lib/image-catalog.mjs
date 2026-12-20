@@ -9,7 +9,7 @@
  */
 import { MAX_IMAGES } from './emulate.mjs'
 import { MAX_IMAGES_PER_REQUEST, MAX_REQUEST_SIDE, MIN_SIDE, RESPONSE_FORMATS } from './imagegen.mjs'
-import { DEFAULT_EDIT_MODEL, DEFAULT_IMAGE_MODEL, EDIT_MODELS, IMAGE_MODELS } from './models.mjs'
+import { DEFAULT_EDIT_MODEL, DEFAULT_IMAGE_MODEL, EDIT_MODELS, IMAGE_MODELS, proOnly } from './models.mjs'
 import { ASPECT_RATIOS, MAX_NEGATIVE_PROMPT, MAX_PIXELS, MAX_SEED, MAX_SIDE, OUTPUT_FORMATS, STUDIO_DEFAULTS } from './studio.mjs'
 
 const prompt = (info) => ({ type: 'string', required: true, ...(info.promptLimit ? { max_length: info.promptLimit } : {}) })
@@ -93,6 +93,7 @@ export function imageModelCatalog(route = 'studio', visible = null) {
       name: info.name,
       default: id === DEFAULT_IMAGE_MODEL,
       nsfw: !!info.nsfw,
+      pro_only: proOnly(id),
       controls: route === 'agent' ? agentControls(info) : studioControls(info),
       ...(route !== 'agent' && info.steps?.fixed ? { fixed: { steps: info.steps.default } } : {}),
     }))
@@ -102,6 +103,7 @@ export function imageModelCatalog(route = 'studio', visible = null) {
     name: info.name,
     default: id === DEFAULT_EDIT_MODEL,
     nsfw: !!info.nsfw,
+    pro_only: proOnly(id),
     controls: editControls(info),
   }))
   return {

@@ -21,6 +21,7 @@ import {
   transport,
 } from './config.mjs'
 import { curlFetch, findCurl, isCloudflareBlock } from './curl.mjs'
+import { jwtClaims, planFromClaims } from './plan.mjs'
 
 const INFERENCE_PATH = '/api/inference/chat/agents/ad-hoc'
 /** Venice's own agent, which makes images; `paidImagesMode=block` keeps it on free models (docs/PROTOCOL.md §5b). */
@@ -303,6 +304,35 @@ export async function probeAccount() {
   const session = await loadSession()
   await ensureSessionIdentity(session)
   return { email: session.email, uid: session.uid, sessionId: session.sessionId }
+}
+
+/**
+ * The account's Venice plan (`planFromClaims()`): `GET /api/user/session`
+ * answers a token whose claims say Pro or not, when a failed renewal started,
+ * and the account's rate limits. Only those fields leave this function.
+ */
+export async function accountPlan() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const access = await mintToken({ force: attempt > 0 })
+    const response = await veneziaFetch(`${apiBase}/api/user/session`, {
+      headers: { authorization: `Bearer ${access}`, 'x-venice-middleface-version': middlefaceVersion },
+    })
+    if (response.status === 401 && attempt === 0) {
+      await response.body?.cancel()
+      continue
+    }
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw response.status === 401
+        ? new SignInError('Venice rejected the session token (HTTP 401)')
+        : new UpstreamUnavailableError(`Venice answered HTTP ${response.status} for the account's plan`, { code: 'plan_unavailable' })
+    }
+    const data = await response.json().catch(() => null)
+    const plan = planFromClaims(jwtClaims(data?.token))
+    if (!plan) throw new UpstreamUnavailableError("Venice's account answer had no readable token", { code: 'plan_unavailable' })
+    return plan
+  }
+  throw new Error('could not read the Venice plan')
 }
 
 /**
