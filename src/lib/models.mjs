@@ -53,8 +53,12 @@
  * what OpenCode compacts on), rounded down. The trigger counts characters, so
  * the window holds for prose and code alike. `classicWindow` is the same
  * model's limit on the classic route (`VENICE_WEB_CHAT_ROUTE=classic`), which
- * keeps only the end of a longer prompt: the last ~36k tokens on DeepSeek
- * Uncensored, ~550k on DeepSeek 1017, ~580k on GLM 5.3 Flash.
+ * kept only the end of a longer prompt (2026-11-25: the last ~36k tokens on
+ * DeepSeek Uncensored, ~550k on DeepSeek 1017, ~580k on GLM 5.3 Flash) and
+ * since 2026-12-20 refuses DeepSeek 1017 prompts past ~40k tokens with HTTP 413
+ * `userPromptTooLong` (the proxy answers it as `context_length_exceeded`,
+ * `promptTooLongError()` in server.mjs). `scripts/measure-context.mjs` measures
+ * the limits again against a running proxy.
  *
  * `systemPrompt: false` marks a model that ignores a custom system prompt
  * (`scripts/check-system-prompt.mjs`): the proxy adds no VENICE_WEB_SYSTEM_PROMPT
@@ -66,18 +70,21 @@
  */
 export const MODELS = {
   'deepseek-v4-1-flash-uncensored': { name: 'DeepSeek V4.1 Flash Uncensored (web)', route: 'agent', context: 524288, window: 300000, classicWindow: 35000, output: 131072, reasoning: true, vision: true },
-  'deepseek-v4-1-flash': { name: 'DeepSeek V4.1 Flash 1017 (web)', route: 'agent', context: 1000000, window: 580000, classicWindow: 540000, output: 131072, reasoning: true, vision: true },
+  'deepseek-v4-1-flash': { name: 'DeepSeek V4.1 Flash 1017 (web)', route: 'agent', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
   'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 150000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
   'zai-org-glm-5.2': { name: 'GLM 5.2 (web)', context: 1000000, output: 131072, reasoning: true, vision: false },
-  'z-ai-glm-5-3-flash': { name: 'GLM 5.3 Flash (web)', route: 'agent', context: 1048576, window: 640000, classicWindow: 570000, output: 131072, reasoning: true, vision: true },
-  // the same two models on the classic route (§2d): a little less context, but
-  // temperature / top_p / max_tokens work, no hidden Venice prompt, faster
-  // first token. `upstream` is the id sent to Venice. DeepSeek Uncensored has
-  // no such variant: the classic route reads only ~36k tokens of it.
-  'deepseek-v4-1-flash-classic': { name: 'DeepSeek V4.1 Flash 1017 Classic (web)', upstream: 'deepseek-v4-1-flash', route: 'classic', context: 1000000, window: 540000, output: 131072, reasoning: true, vision: true },
-  'z-ai-glm-5-3-flash-classic': { name: 'GLM 5.3 Flash Classic (web)', upstream: 'z-ai-glm-5-3-flash', route: 'classic', context: 1048576, window: 570000, output: 131072, reasoning: true, vision: true },
+  'z-ai-glm-5-3-flash': { name: 'GLM 5.3 Flash (web)', route: 'agent', context: 1048576, window: 640000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
+  // the same two models on the classic route (§2d): temperature / top_p /
+  // max_tokens work, no hidden Venice prompt, faster first token, but since
+  // 2026-12-20 Venice refuses prompts past about 40k tokens there (HTTP 413
+  // userPromptTooLong; DeepSeek 1017: 157,812 characters passed, 165,625 did
+  // not). They read ~540k / ~570k until then. GLM is set the same until it is
+  // measured. `upstream` is the id sent to Venice. DeepSeek Uncensored has no
+  // such variant: the classic route reads only ~36k tokens of it.
+  'deepseek-v4-1-flash-classic': { name: 'DeepSeek V4.1 Flash 1017 Classic (web)', upstream: 'deepseek-v4-1-flash', route: 'classic', context: 1000000, window: 38000, output: 131072, reasoning: true, vision: true },
+  'z-ai-glm-5-3-flash-classic': { name: 'GLM 5.3 Flash Classic (web)', upstream: 'z-ai-glm-5-3-flash', route: 'classic', context: 1048576, window: 38000, output: 131072, reasoning: true, vision: true },
   'zai-org-glm-4.7-app': { name: 'GLM 4.7 (web)', context: 198000, window: 40000, output: 16384, reasoning: false, vision: false },
   'olafangensan-glm-4.7-flash-heretic': { name: 'GLM 4.7 Flash Heretic (web)', context: 200000, window: 40000, output: 24000, reasoning: true, vision: false },
   'qwen3-coder-480b-a35b-instruct-turbo': { name: 'Qwen 3 Coder 480B Turbo (web)', context: 256000, window: 40000, output: 65536, reasoning: false, vision: false },
@@ -223,7 +230,7 @@ export function staleConfigHint(requested, promptTokens, route) {
   if (MODEL_ALIASES[requested]) return `OpenCode asked for the old id ${requested} (now ${MODEL_ALIASES[requested]})`
   const model = MODELS[requested]
   const window = model && windowFor(model, route)
-  if (window && promptTokens > window) return `a ~${promptTokens}-token prompt for ${requested}, which reads about ${window} (Venice drops or summarises the rest)`
+  if (window && promptTokens > window) return `a ~${promptTokens}-token prompt for ${requested}, which reads about ${window} (Venice refuses it, drops or summarises the rest)`
   return null
 }
 

@@ -73,9 +73,12 @@ test/sync.test.mjs            OpenCode config drift, stale-config hints, sync ou
 test/api-key.test.mjs         VENICE_WEB_API_KEY: 401 without the key, Bearer / x-api-key, /health without the account
 test/tokens.test.mjs          prompt token estimate: images by pixels not bytes, documents, long text, tool calls
 test/log.test.mjs             log levels; log lines keep no conversation text below level full
+test/prompt-too-long.test.mjs  413 userPromptTooLong -> 400 context_length_exceeded; classic windows under the refusal
 test/smoke.mjs                end-to-end check against a running proxy
 scripts/stress/               multilingual OpenCode stress tasks with their own verification (not in npm test)
 scripts/check-system-prompt.mjs  asks every model whether it follows a custom system prompt (live, not in npm test)
+scripts/measure-context.mjs   bisects how long a prompt each model reads whole / truncates / refuses (live, not in npm test)
+scripts/cf-probe.sh           which curl TLS flag sets pass Cloudflare (no cookie sent)
 docs/MODELS.md                models, measured limits, routes (user-facing)
 docs/IMAGES.md                image generation and editing (user-facing)
 docs/REFERENCE.md             how it works, commands, settings, security, limitations
@@ -141,6 +144,7 @@ VENICE_WEB_DUMP=/tmp/req.json node src/proxy.mjs
 
 * **The agent route serves only three models.** `/agents/ad-hoc` answers any `modelId`, but for all but `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash` and `z-ai-glm-5-3-flash` it runs DeepSeek V4.1 Flash Uncensored; only the finished message item's `model_id` tells. Other models use the classic route (`/api/inference/chat`, `src/lib/classic.mjs`), chosen per model by `route` / `routeFor()`. The request is still built agent-shaped and converted at send time (`toClassicRequest()`), so retries and tool emulation stay in one place. Never judge a model by an agent-route run without checking `model_id` / `servingModelId`. `docs/PROTOCOL.md` §2d.
 * The agent route **compacts** instead of truncating: once Venice's estimate (characters / 3.2) passes ~77% of the model's context, a `veniceai:compaction` item comes first and, a little further, the model sees only its ~5k-character summary (`context_metadata.total_tokens` drops to ~4.3k). No error, no 413, even past the catalogue context. `window` on the agent models stops OpenCode before that; `collectStream()` sets `state.compacted` and the proxy warns. `classicWindow` is the same model's classic-route limit. `docs/PROTOCOL.md` §2d.
+* Since 2026-12-20 the classic route **refuses** DeepSeek 1017 prompts past ~40k tokens (HTTP 413 `userPromptTooLong`) instead of truncating; `promptTooLongError()` turns it into 400 `context_length_exceeded` so clients compact. Re-measure with `scripts/measure-context.mjs` before raising a window.
 * The classic route keeps only the **last** of several user messages in a row; `mergeRuns()` joins them (the request + format reminder would otherwise be just the reminder). It reads ~40k tokens on most models and silently drops the start of longer prompts; `window` in models.mjs is what OpenCode gets as the context limit. It answers images for text-only models with Qwen 3.5 35B (`vision: false` there) and takes documents only as `isFile` text messages (PDFs are extracted through one agent-route call that is dropped once the `veniceai:document_parsing` items are done).
 
 ## Changing the model catalogue

@@ -78,6 +78,30 @@ const json = (res, status, payload) => {
 const openaiError = (res, status, message, type = 'venice_web_error') =>
   json(res, status, { error: { message, type } })
 
+/**
+ * Venice's refusal of a prompt that is too long (HTTP 413
+ * `{"error":"userPromptTooLong"}`, seen on the classic route from 2026-12-20),
+ * as the error OpenAI clients know: HTTP 400, code `context_length_exceeded`
+ * and "maximum context length is N tokens" in the message, which OpenCode and
+ * Codex read as "compact the conversation". `window` is what the model reads
+ * (`windowFor()`); null for any other upstream error.
+ */
+export function promptTooLongError(status, text, window, tokens) {
+  if (!/userPromptTooLong/.test(String(text ?? ''))) return null
+  const size = tokens ? ` (this one is about ${tokens} tokens)` : ''
+  return {
+    status: 400,
+    body: {
+      error: {
+        message: `This model's maximum context length is ${window} tokens. Venice refused the prompt as too long${size} (HTTP ${status} userPromptTooLong): compact or shorten the conversation.`,
+        type: 'invalid_request_error',
+        param: 'messages',
+        code: 'context_length_exceeded',
+      },
+    },
+  }
+}
+
 /** Largest request body the image routes accept. */
 const MAX_IMAGE_BODY = 64 * 1024 * 1024
 
@@ -935,6 +959,13 @@ async function handleChat(req, res) {
 
   if (!upstream.ok) {
     const text = await upstream.text().catch(() => '')
+    const model = MODELS[body.model]
+    const tokens = promptTokens(body.messages, { texts: documentTexts(mapping.documents) })
+    const tooLong = promptTooLongError(upstream.status, text, (model && windowFor(model, mapping.route)) ?? model?.context, tokens)
+    if (tooLong) {
+      warn(`   ~ Venice refused a ~${tokens}-token prompt for ${body.model} (${mapping.route}) as too long (userPromptTooLong); answered context_length_exceeded so the app compacts`)
+      return json(res, tooLong.status, tooLong.body)
+    }
     return openaiError(res, upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`)
   }
 

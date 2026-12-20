@@ -290,7 +290,15 @@ Classic route (`/api/inference/chat`, `enableLargeContextChat: true`); the route
 | `deepseek-v4-1-flash` | up to 540k | the last ~550k kept (first marker seen: 41 at 750k, 81 at 950k, 89 at 990k) |
 | `z-ai-glm-5-3-flash` | up to 570k | the last ~580k kept (34 at 750k, 75 at 950k, 91 at 1030k) |
 
-No HTTP error on either route at any size (up to 4.4M characters). The record copied word for word was sometimes wrong even when everything was read (DeepSeek 1017 at 550k on the agent route, both models at 540k-570k on the classic route): that is recall at that length, not a limit. So every limit here was **reached**: on the classic route by truncation, on the agent route by compaction; none of the three reads its catalogue context on either route.
+**Changed by 2026-12-20: the classic route refuses long DeepSeek 1017 prompts.** Through the proxy (`deepseek-v4-1-flash-classic`, `stream: false`, repeated text in a system message, one short user message), 150,000 characters (`usage.prompt_tokens` 37,513) answered, 400,000 and 1,200,000 got HTTP 413 from Venice before any stream:
+
+```
+{"error":"userPromptTooLong","venice_request_id":"…"}
+```
+
+Bisected through OpenCodex: 157,812 characters passed, 165,625 were refused, so the limit is about 40k tokens (characters / 4), the same as most models' classic-route window, and no longer ~540k. The start is no longer dropped silently; the whole request is refused. GLM 5.3 Flash and the other classic-route models were not measured again yet; `classicWindow` and the two `*-classic` windows are 38000 until they are (`scripts/measure-context.mjs` bisects every model through a running proxy). The proxy answers this refusal as HTTP 400 `context_length_exceeded` with "maximum context length is N tokens" in the message (`promptTooLongError()` in server.mjs), the error OpenAI clients compact on; before, it passed the 413 on as `venice_web_error`, which OpenCodex showed as "The provider rejected the request."
+
+No HTTP error on either route at any size (up to 4.4M characters) on 2026-11-25; see the 2026-12-20 change above for the classic route. The record copied word for word was sometimes wrong even when everything was read (DeepSeek 1017 at 550k on the agent route, both models at 540k-570k on the classic route): that is recall at that length, not a limit. So every limit here was **reached**: on the classic route by truncation, on the agent route by compaction; none of the three reads its catalogue context on either route.
 
 `window` in `src/lib/models.mjs` is the agent-route limit in the proxy's own token count (characters / 4, `countTokens()`, what OpenCode compacts on), rounded down: 300000, 580000 and 640000. The compaction trigger counts characters, as the proxy does, so this holds for code as well as prose. `classicWindow` (35000, 540000, 570000) applies when `VENICE_WEB_CHAT_ROUTE=classic`. `collectStream()` records a `veniceai:compaction` item in `state.compacted` and the proxy logs `Venice compacted the prompt of …`.
 

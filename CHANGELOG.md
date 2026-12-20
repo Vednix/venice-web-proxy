@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Classic route: DeepSeek 1017 prompts past ~40k tokens are refused.** On
+  2026-12-20 Venice answered `deepseek-v4-1-flash-classic` prompts past
+  about 40k tokens with HTTP 413 `userPromptTooLong` (it read ~540k on
+  2026-11-25). The window of `deepseek-v4-1-flash-classic` and
+  `z-ai-glm-5-3-flash-classic`, and the classic-route window of the two
+  agent models, is now 38000 (GLM not measured yet; rerun the OpenCode sync).
+  The proxy answers that refusal as HTTP 400 `context_length_exceeded` with
+  "maximum context length is N tokens", which OpenAI clients compact on,
+  instead of passing the 413 on. `scripts/measure-context.mjs` bisects how
+  much each model reads through a running proxy.
+
 - **Linux: Cloudflare moved its rule again (2026-12-02).** An OpenSSL curl
   now sends `--tlsv1.3 --curves X25519` (one key exchange group); the
   three-group set from 2026-11-29 got the 403 page. Older installs can set
