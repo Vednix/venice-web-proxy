@@ -636,7 +636,8 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
       total_tokens: prompt + completion,
       // clients show reasoning statistics from this, as they do for OpenAI and DeepSeek
       completion_tokens_details: { reasoning_tokens: reasoningTokens },
-      ...(mapping.emulatedTools ? { venice_web: trace } : {}),
+      // the model Venice says answered (null when it did not say)
+      venice_web: { served_model: state.servedModel ?? null, ...(mapping.emulatedTools ? trace : {}) },
     },
   })
 }
