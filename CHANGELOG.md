@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Errors say what failed, and only a real sign-out is a `401`.** A
+  Cloudflare challenge and a failing or busy Clerk used to come back as
+  `401`, which OpenCodex, Codex and other apps show as "the provider
+  rejected the configured credentials" although the API key was right. They
+  now answer `503` (`cloudflare_challenge`, `clerk_unavailable`) or `429`
+  (`clerk_rate_limited`), after one more try 1.5 s later; `401` is kept for
+  a wrong API key (`invalid_api_key`) and a login Venice no longer accepts
+  (`venice_signed_out`). Each failure writes one log line with the stage,
+  status, code and cause (no conversation text).
+
+- **Plain answers are no longer sent twice more.** An answer with
+  `"status":"done"` to a new user message was retried twice ("envelope
+  without tool calls") on every question that needs no tool, which made
+  such answers two to three times slower and changed nothing. The judge
+  (a short call without reasoning) now decides, as it does after tool
+  results; an answer without a status is still retried.
+
+- **Answers wrapped in a ```json block are unwrapped.** The model now and
+  then puts a normal answer inside a `json` code block; apps showed it as
+  code. A block around real JSON is kept.
+
+- **Reasoning tokens in `usage`.** `completion_tokens_details.reasoning_tokens`
+  carries the estimate, and the reasoning of a retry starts on a new
+  paragraph instead of running on from the first attempt's.
+
 - **Linux: Cloudflare moved its rule again (2026-12-02).** An OpenSSL curl
   now sends `--tlsv1.3 --curves X25519` (one key exchange group); the
   three-group set from 2026-11-29 got the 403 page. Older installs can set

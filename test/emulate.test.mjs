@@ -16,6 +16,7 @@ import {
   BROKEN_ENVELOPE_REMINDER,
   CONTINUE_REMINDER,
   JUDGE_PROMPT,
+  unwrapJsonFence,
   RESULT_REMINDER,
   buildJudgeRequest,
   inspectCalls,
@@ -274,6 +275,27 @@ test('shouldRetry: an answer without tools is accepted on a tool-result turn onl
     reason: 'envelope without tool calls',
     reminder: RETRY_REMINDER,
   })
+})
+
+test('shouldRetry: a done answer to a new user message goes to the judge, not to blind retries', () => {
+  const done = parseToolReply('{"content":"The ball costs 0.05.","status":"done","tool_calls":[]}')
+  assert.deepEqual(shouldRetry({ message: done, lastRole: 'user' }), { retry: false, judge: true })
+  const ask = parseToolReply('{"content":"Which file?","status":"ask","tool_calls":[]}')
+  assert.deepEqual(shouldRetry({ message: ask, lastRole: 'user' }), { retry: false })
+  const going = parseToolReply('{"content":"Reading it now.","status":"continue","tool_calls":[]}')
+  assert.equal(shouldRetry({ message: going, lastRole: 'user' }).retry, true)
+})
+
+test('unwrapJsonFence: prose in a json code block is unwrapped, real JSON is kept', () => {
+  assert.equal(unwrapJsonFence('```json\nConsigo. Aqui vai um teste.\n\n## 1. Lógica\n```'), 'Consigo. Aqui vai um teste.\n\n## 1. Lógica')
+  const code = '```json\n{"a": 1}\n```'
+  assert.equal(unwrapJsonFence(code), code)
+  const mixed = 'Here:\n```json\nnot json\n```'
+  assert.equal(unwrapJsonFence(mixed), mixed)
+  assert.equal(unwrapJsonFence('plain answer'), 'plain answer')
+  // inside an envelope too
+  const reply = parseToolReply(JSON.stringify({ content: '```json\nResposta em texto.\n```', status: 'done', tool_calls: [] }))
+  assert.equal(reply.content, 'Resposta em texto.')
 })
 
 test('applyFallback never leaves a blank turn', () => {

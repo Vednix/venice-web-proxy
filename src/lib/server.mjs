@@ -49,7 +49,7 @@ import {
 import { debugRaw, excerpt, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
 import { visibleImageModels, visibleTextModels } from './model-filter.mjs'
-import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat } from './venice.mjs'
+import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, UpstreamUnavailableError, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat, upstreamFailure } from './venice.mjs'
 import {
   ImageRequestError,
   agentRequest,
@@ -75,8 +75,27 @@ const json = (res, status, payload) => {
   res.writeHead(status, { 'content-type': 'application/json' })
   res.end(JSON.stringify(payload))
 }
-const openaiError = (res, status, message, type = 'venice_web_error') =>
-  json(res, status, { error: { message, type } })
+const openaiError = (res, status, message, type = 'venice_web_error', code = undefined) =>
+  json(res, status, { error: { message, type, ...(code ? { code } : {}) } })
+
+/** OpenAI error type for a status, so clients classify the failure right. */
+const errorType = (status) =>
+  status === 401 ? 'authentication_error' : status === 429 ? 'rate_limit_error' : status >= 500 ? 'server_error' : 'invalid_request_error'
+
+/**
+ * Answers an upstream failure with the status and code that say what happened
+ * (`upstreamFailure()`), and logs the cause: before, every Cloudflare challenge
+ * and Clerk hiccup became a bare 401 that clients show as a wrong API key, and
+ * the log said nothing.
+ */
+function upstreamError(res, error, stage) {
+  const { status, code } = upstreamFailure(error)
+  warn(`   x ${stage}: ${status} ${code}: ${error.message}`)
+  return openaiError(res, status, error.message, errorType(status), code)
+}
+
+/** Pause before the one retry of a request that failed for a passing reason. */
+const TRANSIENT_RETRY_MS = 1500
 
 /** Largest request body the image routes accept. */
 const MAX_IMAGE_BODY = 64 * 1024 * 1024
@@ -496,6 +515,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
     // a retry that Venice's tool loop cut off leaves its own decision here, so
     // the next attempt answers the loop instead of ending the turn
     let pending = null
+    let reasoningShown = false
     for (;;) {
       let decision = pending ?? shouldRetry({ message, lastRole: last?.role, available })
       pending = null
@@ -517,10 +537,13 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
         if (noReasoning) retryRequest.reasoningMode = 'disabled'
         const retryResponse = await sendChat(retryRequest, mapping, signal)
         if (!retryResponse.ok) break
+        // the retry's reasoning streams after the first attempt's: keep them apart
+        if (state.reasoning || reasoningShown) yield chunk({ reasoning_content: '\n\n' })
         // the last allowed retry runs to the end, so the turn always gets an answer
         const retryState = yield* collectStream(retryResponse.body, mapping, chunk, {
           stopServerLoop: formatRetries < 2,
         })
+        if (retryState.reasoning) reasoningShown = true
         const retryMessage = read(retryState.text, retryState)
         if (preferAnswer(retryMessage, message, { replaceAnswer: decision.replaceAnswer })) {
           state = retryState
@@ -569,9 +592,16 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
   }
 
   const prompt = promptTokens(body.messages, { texts: documentTexts(mapping.documents) })
-  const completion = countTokens(contentForUsage) + countTokens(state.reasoning)
+  const reasoningTokens = countTokens(state.reasoning)
+  const completion = countTokens(contentForUsage) + reasoningTokens
   yield chunk({}, finish, {
-    usage: { prompt_tokens: prompt, completion_tokens: completion, total_tokens: prompt + completion },
+    usage: {
+      prompt_tokens: prompt,
+      completion_tokens: completion,
+      total_tokens: prompt + completion,
+      // clients show reasoning statistics from this, as they do for OpenAI and DeepSeek
+      completion_tokens_details: { reasoning_tokens: reasoningTokens },
+    },
   })
 }
 
@@ -665,7 +695,9 @@ async function imageRequest(label, body, files, requestedModel, signal) {
   try {
     upstream = await upstreamChat(body, AGENT_IMAGE_PATH, signal, files)
   } catch (error) {
-    throw new UpstreamImageError(error instanceof SignInError || error.signIn ? 401 : 502, error.message)
+    // sign-out and passing failures are answered with their own status and code
+    if (error instanceof SignInError || error instanceof UpstreamUnavailableError) throw error
+    throw new UpstreamImageError(502, error.message)
   }
   if (upstream.ok) noteImageResponse(usageKind(label), upstream)
   if (!upstream.ok) {
@@ -737,7 +769,9 @@ async function studioRequest(body, signal, size = body) {
   try {
     upstream = await upstreamChat(body, STUDIO_IMAGE_PATH, signal)
   } catch (error) {
-    throw new UpstreamImageError(error instanceof SignInError || error.signIn ? 401 : 502, error.message)
+    // sign-out and passing failures are answered with their own status and code
+    if (error instanceof SignInError || error instanceof UpstreamUnavailableError) throw error
+    throw new UpstreamImageError(502, error.message)
   }
   const meta = studioImageMeta(upstream.headers)
   const data = Buffer.from(await upstream.arrayBuffer().catch(() => new ArrayBuffer(0)))
@@ -928,14 +962,24 @@ async function handleChat(req, res) {
   let upstream
   try {
     if (mapping.route === 'classic' && mapping.files.length) mapping.documents = await readDocuments(mapping.files, abort.signal)
-    upstream = await sendChat(mapping.request, mapping, abort.signal)
+    try {
+      upstream = await sendChat(mapping.request, mapping, abort.signal)
+    } catch (error) {
+      // a Cloudflare challenge or a Clerk hiccup usually passes within seconds
+      if (!(error instanceof UpstreamUnavailableError) || abort.signal.aborted) throw error
+      warn(`   ~ ${error.code}: ${error.message}; trying once more`)
+      await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_MS))
+      upstream = await sendChat(mapping.request, mapping, abort.signal)
+    }
   } catch (error) {
-    return openaiError(res, error instanceof SignInError || error.signIn ? 401 : 502, error.message)
+    return upstreamError(res, error, 'chat request failed')
   }
 
   if (!upstream.ok) {
     const text = await upstream.text().catch(() => '')
-    return openaiError(res, upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`)
+    const code = upstream.status === 401 ? 'venice_signed_out' : upstream.status === 429 ? 'venice_rate_limited' : 'upstream_error'
+    warn(`   x chat request failed: ${upstream.status} ${code}: Venice answered HTTP ${upstream.status}`)
+    return openaiError(res, upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`, errorType(upstream.status), code)
   }
 
   const chunks = openaiChunks(body, mapping, upstream.body, abort.signal)
@@ -1074,7 +1118,7 @@ export function createServer({ apiKey = configApiKey } = {}) {
 
       openaiError(res, 404, `unknown endpoint: ${req.method} ${url.pathname}`, 'not_found')
     } catch (error) {
-      if (error instanceof SignInError) return openaiError(res, 401, error.message)
+      if (error instanceof SignInError || error instanceof UpstreamUnavailableError) return upstreamError(res, error, `${req.method} ${url.pathname} failed`)
       if (error instanceof ImageRequestError || error instanceof AttachmentError) return openaiError(res, error.status ?? 400, error.message, 'invalid_request_error')
       warn('request error:', error.stack ?? error.message)
       if (!res.headersSent) openaiError(res, 500, error.message)

@@ -39,6 +39,40 @@ export class SignInError extends Error {
   }
 }
 
+/**
+ * An upstream problem that passes without signing in again: a Cloudflare
+ * challenge, Clerk overloaded (429) or failing (5xx). `status` is what the
+ * proxy answers (503, or 429 for a rate limit) and `code` names the cause, so a
+ * client shows "temporarily unavailable" instead of "credentials rejected".
+ */
+export class UpstreamUnavailableError extends Error {
+  constructor(message, { status = 503, code = 'upstream_unavailable' } = {}) {
+    super(message)
+    this.name = 'UpstreamUnavailableError'
+    this.status = status
+    this.code = code
+  }
+}
+
+/** Clerk's answer to a request for the stored session, as an error to throw. */
+export function clerkError(action, status) {
+  // 401/403/404: the session is gone or the cookie no longer names one
+  if ([401, 403, 404].includes(status)) return new SignInError(`${action} (HTTP ${status})`)
+  if (status === 429) return new UpstreamUnavailableError(`${action}: Clerk rate limit (HTTP 429)`, { status: 429, code: 'clerk_rate_limited' })
+  return new UpstreamUnavailableError(`${action}: Clerk answered HTTP ${status}`, { code: 'clerk_unavailable' })
+}
+
+/**
+ * HTTP status and error code the proxy answers for an upstream failure. Only a
+ * real sign-out is a 401: with OpenCodex, Codex and others a 401 reads as "the
+ * API key is wrong", whatever the message says.
+ */
+export function upstreamFailure(error) {
+  if (error instanceof UpstreamUnavailableError) return { status: error.status, code: error.code }
+  if (error instanceof SignInError || error?.signIn) return { status: 401, code: 'venice_signed_out' }
+  return { status: 502, code: 'upstream_error' }
+}
+
 export async function readSession() {
   const raw = await readFile(sessionFile, 'utf8')
   const data = JSON.parse(raw)
@@ -115,9 +149,10 @@ export async function veneziaFetch(url, init = {}) {
     await response.body?.cancel()
     const hint =
       client === 'curl'
-        ? 'refresh the cookies (login command)'
+        ? 'usually passes on its own; if it keeps coming back, run the doctor (and scripts/cf-probe.sh on Linux)'
         : 'Node fetch is blocked on this route; install curl or set VENICE_WEB_TRANSPORT=curl'
-    throw new SignInError(`Venice asked for a Cloudflare challenge (${client}); ${hint}`)
+    // not a sign-out: the same cookie works again once Cloudflare lets the request through
+    throw new UpstreamUnavailableError(`Venice asked for a Cloudflare challenge (${client}, HTTP ${response.status}); ${hint}`, { code: 'cloudflare_challenge' })
   }
 
   return response
@@ -126,7 +161,7 @@ export async function veneziaFetch(url, init = {}) {
 /** Reads the active session id and account from Clerk. */
 async function ensureSessionIdentity(session) {
   const response = await veneziaFetch(`${clerkBase}/v1/client${clerkVersion}`)
-  if (!response.ok) throw new SignInError(`Clerk rejected the stored session (HTTP ${response.status})`)
+  if (!response.ok) throw clerkError('Clerk rejected the stored session', response.status)
   const data = await response.json()
   const sessions = (data.response?.sessions ?? data.client?.sessions ?? []).filter((item) => item.status === 'active')
   const chosen = (session.uid && sessions.find((item) => item.user?.id === session.uid)) || sessions[0]
@@ -164,7 +199,7 @@ export async function mintToken({ force = false } = {}) {
           await ensureSessionIdentity(session)
           continue
         }
-        if (!response.ok) throw new SignInError(`could not mint a Venice session token (HTTP ${response.status})`)
+        if (!response.ok) throw clerkError('could not mint a Venice session token', response.status)
         const { jwt } = await response.json()
         const claims = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'))
         if (claims.sub && session.uid && claims.sub !== session.uid) {

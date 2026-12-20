@@ -144,7 +144,8 @@ test('the same image from two tool results is sent once, and images past MAX_IMA
 
 test('after a tool-output user message a reply without tools goes to the judge, not to a user-turn retry', () => {
   const answer = { content: 'It is red.', tool_calls: null, sawEnvelope: true, status: 'done' }
-  assert.equal(shouldRetry({ message: answer, lastRole: 'user' }).retry, true)
+  // a new user message: only a done answer is judged, anything else is retried
+  assert.equal(shouldRetry({ message: { ...answer, status: undefined }, lastRole: 'user' }).retry, true)
   assert.deepEqual(shouldRetry({ message: answer, lastRole: 'tool' }), { retry: false, judge: true })
   // and the judge reads the real request, not the carrier
   const body = {

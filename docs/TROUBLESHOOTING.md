@@ -33,6 +33,17 @@ Symptom: the model says things like *"the tools are not available / Tool not fou
 
 ## `401` / "refresh the cookies" / Cloudflare challenge
 
+The proxy answers each kind of failure with its own status, and writes the cause to its log (`x chat request failed: <status> <code>: ...`):
+
+| status | `error.code` | what happened | what to do |
+| --- | --- | --- | --- |
+| `401` | `invalid_api_key` | the app sent no API key or the wrong one | copy `VENICE_WEB_API_KEY` into the app again |
+| `401` | `venice_signed_out` | Venice or Clerk no longer accept the stored login | sign in again (below) |
+| `503` | `cloudflare_challenge` | Cloudflare challenged one request; the proxy already tried once more | nothing if it is rare; if it keeps coming, see below |
+| `503` / `429` | `clerk_unavailable` / `clerk_rate_limited` | Clerk (Venice's sign-in service) failed or was busy | nothing; try again |
+
+Apps that put their own text on errors (OpenCodex: "The provider rejected the configured credentials" for any `401`) only show the first two as a credentials problem; before 2026-12-20 the proxy answered all four with `401`.
+
 The session cookie is stale, was rotated by a fresh browser login, or Cloudflare decided to challenge your IP.
 
 ```sh
