@@ -60,7 +60,9 @@ for (const model of models.filter((m) => !only || only.includes(m.id))) {
     seconds: answer.seconds,
   }
   results.text.push(row)
-  const swap = served && !served.startsWith(model.id.replace(/-classic$/, '')) ? `  SWAPPED to ${served}` : ''
+  // a different id is not always a swap: the agent route names some models by
+  // their agent id (DeepSeek 1214 answers as deepseek-v4-1-flash there)
+  const swap = served && served !== model.id.replace(/-classic$/, '') ? `  served as ${served}` : ''
   console.log(`  ${model.id.padEnd(44)} ${row.pro_only ? 'pro ' : 'free'}  HTTP ${row.status}${row.code ? ` ${row.code}` : ''}${row.answered ? '' : ' (no answer)'}  ${row.seconds}s${swap}`)
 }
 
