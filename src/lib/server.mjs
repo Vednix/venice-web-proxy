@@ -11,7 +11,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, editDailyLimit, host, imageDailyLimit, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, logContent, port, providerID, reasoningOverride, usageReset } from './config.mjs'
+import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, editDailyLimit, host, imageDailyLimit, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, logContent, loopReasoning, port, providerID, reasoningOverride, usageReset } from './config.mjs'
 import {
   applyFallback,
   buildJudgeRequest,
@@ -502,6 +502,9 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
 
   let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal)
   let message = null
+  // what the turn cost upstream, reported in `usage.venice_web`: attempts sent
+  // and how many of them Venice's own tool loop cut off
+  const trace = { attempts: 0, tool_loops: 0, first_attempt_loop: false }
 
   if (mapping.emulatedTools) {
     const available = [...mapping.toolNames]
@@ -515,6 +518,9 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
           `${collected.serverLoop ? ' • stopped' : ''} • ${JSON.stringify(collected.events)}`,
         text,
       )
+      trace.attempts = attempt
+      if (collected.serverLoop) trace.tool_loops++
+      if (collected.serverLoop && attempt === 1) trace.first_attempt_loop = true
       if (collected.serverLoop) {
         log(`  ~ venice tool loop stopped after ${collected.steps.size} steps (native calls: ${[...collected.nativeTools].join(', ') || '?'})`)
         return serverLoopMessage(collected.nativeTools)
@@ -559,7 +565,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
       log(`  ~ ${decision.reason}, retrying...`)
       try {
         // the retry resends the same image parts, so their bytes go along again
-        if (decision.disableReasoning) noReasoning = true
+        if (decision.disableReasoning && loopReasoning !== 'keep') noReasoning = true
         const retryRequest = withRetryReminder(mapping.request, decision.reminder)
         if (noReasoning) retryRequest.reasoningMode = 'disabled'
         const retryResponse = await sendChat(retryRequest, mapping, signal)
@@ -630,6 +636,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
       total_tokens: prompt + completion,
       // clients show reasoning statistics from this, as they do for OpenAI and DeepSeek
       completion_tokens_details: { reasoning_tokens: reasoningTokens },
+      ...(mapping.emulatedTools ? { venice_web: trace } : {}),
     },
   })
 }

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **What a turn cost upstream, and a way to keep reasoning after a tool
+  loop.** Every emulated-tools answer carries `usage.venice_web`
+  (`attempts`, `tool_loops`, `first_attempt_loop`);
+  `scripts/measure-tool-loops.mjs` measures how often Venice's own tool loop
+  ("Tool not found") takes a turn per reasoning effort and number of tools.
+  `VENICE_WEB_LOOP_REASONING=keep` keeps the request's reasoning on the
+  attempt after such a loop instead of turning it off.
+
 - **The Venice plan is shown, and Pro-only models are marked.** The doctor
   prints the account's plan (and when a renewal payment failed), `GET
   /health?check=venice` and `GET /v1/usage` carry it, and `/v1/usage` adds

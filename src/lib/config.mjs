@@ -161,4 +161,11 @@ export const imageRoute = process.env.VENICE_WEB_IMAGE_ROUTE === 'agent' ? 'agen
  */
 export const reasoningOverride = ['disabled', 'adaptive', 'enabled'].includes(process.env.VENICE_WEB_REASONING) ? process.env.VENICE_WEB_REASONING : undefined
 
+/**
+ * `keep`: the retry after Venice's tool loop keeps the request's reasoning
+ * instead of turning it off for the rest of the turn (the default, `off`;
+ * docs/PROTOCOL.md §4.7).
+ */
+export const loopReasoning = process.env.VENICE_WEB_LOOP_REASONING === 'keep' ? 'keep' : 'off'
+
 export const chatRoute = ['classic', 'agent'].includes(process.env.VENICE_WEB_CHAT_ROUTE) ? process.env.VENICE_WEB_CHAT_ROUTE : 'auto'

@@ -80,6 +80,7 @@ test/smoke.mjs                end-to-end check against a running proxy
 scripts/stress/               multilingual OpenCode stress tasks with their own verification (not in npm test)
 scripts/check-system-prompt.mjs  asks every model whether it follows a custom system prompt (live, not in npm test)
 scripts/measure-context.mjs   bisects how long a prompt each model reads whole / truncates / refuses (live, not in npm test)
+scripts/measure-tool-loops.mjs  how often Venice's own tool loop takes a turn, per effort and tool count (live, not in npm test)
 scripts/cf-probe.sh           which curl TLS flag sets pass Cloudflare (no cookie sent)
 docs/MODELS.md                models, measured limits, routes (user-facing)
 docs/IMAGES.md                image generation and editing (user-facing)
