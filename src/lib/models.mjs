@@ -47,7 +47,7 @@
  * `maxContextLength` for most models (about 40k tokens), so it is what OpenCode
  * gets as the context limit, and OpenCode compacts before Venice truncates.
  * Models without `window` read their whole catalogue context (checked up to
- * ~355k tokens; 473k on GLM 5.2).
+ * ~355k tokens).
  *
  * On the three agent-route models `window` is the agent route's limit, which
  * is not truncation but **compaction** (measured 2026-11-25 with the same
@@ -70,6 +70,17 @@
  * `promptTooLongError()` in server.mjs). `scripts/measure-context.mjs` measures
  * the limits again against a running proxy.
  *
+ * Measured again 2026-12-20 (Pro session, every model, `measure-context.mjs`):
+ * DeepSeek 1214 and GLM 5.2 on the classic route read 640k tokens whole and
+ * dropped the start at 680k, GLM 5.3 Flash 680k / 720k (no 413 any more), so
+ * their classic windows are 600k, 600k and 640k. Qwen 3.8 27B read 145k (150k
+ * cut, 147.5k once refused): 140k. Aion 3.0 read 38.8k, Aion 3.0 Mini 34.4k
+ * (and once only 9.9k). The ~40k models read 39.4k and lost the start at 40k;
+ * the TEE models 20.3k / 12.5k, past that 413. On the agent route 1214 is
+ * `deepseek-v4-1-flash` (`agentUpstream`): asked for by its catalogue id the
+ * agent answered with Uncensored. It read 640k tokens without compaction; its
+ * window stays 1017's until the compaction point is measured.
+ *
  * `systemPrompt: false` marks a model that ignores a custom system prompt
  * (`scripts/check-system-prompt.mjs`): the proxy adds no VENICE_WEB_SYSTEM_PROMPT
  * to it and the menu does not offer it. Checked 2026-11-29, 2 runs each: every
@@ -82,12 +93,12 @@ export const MODELS = {
   'deepseek-v4-1-flash-uncensored': { name: 'DeepSeek V4.1 Flash Uncensored (web)', route: 'agent', context: 524288, window: 300000, classicWindow: 35000, output: 131072, reasoning: true, vision: true },
   // the agent route runs 1214 under the old id (the web app's agent picker,
   // 2026-12-20): sent as `deepseek-v4-1-flash-1214` it answers with Uncensored
-  'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
-  'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 150000, output: 65536, reasoning: true, vision: true },
+  'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 600000, output: 131072, reasoning: true, vision: true },
+  'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 140000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
-  'zai-org-glm-5.2': { name: 'GLM 5.2 (web)', context: 1000000, output: 131072, reasoning: true, vision: false },
-  'z-ai-glm-5-3-flash': { name: 'GLM 5.3 Flash (web)', route: 'agent', context: 1048576, window: 640000, classicWindow: 38000, output: 131072, reasoning: true, vision: true },
+  'zai-org-glm-5.2': { name: 'GLM 5.2 (web)', context: 1000000, window: 600000, output: 131072, reasoning: true, vision: false },
+  'z-ai-glm-5-3-flash': { name: 'GLM 5.3 Flash (web)', route: 'agent', context: 1048576, window: 640000, classicWindow: 640000, output: 131072, reasoning: true, vision: true },
   // the same two models on the classic route (§2d): temperature / top_p /
   // max_tokens work, no hidden Venice prompt, faster first token, but since
   // 2026-12-20 Venice refuses prompts past about 40k tokens there (HTTP 413
@@ -95,8 +106,8 @@ export const MODELS = {
   // not). They read ~540k / ~570k until then. GLM is set the same until it is
   // measured. `upstream` is the id sent to Venice. DeepSeek Uncensored has no
   // such variant: the classic route reads only ~36k tokens of it.
-  'deepseek-v4-1-flash-1214-classic': { name: 'DeepSeek V4.1 Flash 1214 Classic (web)', upstream: 'deepseek-v4-1-flash-1214', route: 'classic', context: 1000000, window: 38000, output: 131072, reasoning: true, vision: true },
-  'z-ai-glm-5-3-flash-classic': { name: 'GLM 5.3 Flash Classic (web)', upstream: 'z-ai-glm-5-3-flash', route: 'classic', context: 1048576, window: 38000, output: 131072, reasoning: true, vision: true },
+  'deepseek-v4-1-flash-1214-classic': { name: 'DeepSeek V4.1 Flash 1214 Classic (web)', upstream: 'deepseek-v4-1-flash-1214', route: 'classic', context: 1000000, window: 600000, output: 131072, reasoning: true, vision: true },
+  'z-ai-glm-5-3-flash-classic': { name: 'GLM 5.3 Flash Classic (web)', upstream: 'z-ai-glm-5-3-flash', route: 'classic', context: 1048576, window: 640000, output: 131072, reasoning: true, vision: true },
   'zai-org-glm-4.7-app': { name: 'GLM 4.7 (web)', context: 198000, window: 40000, output: 16384, reasoning: false, vision: false },
   'olafangensan-glm-4.7-flash-heretic': { name: 'GLM 4.7 Flash Heretic (web)', context: 200000, window: 40000, output: 24000, reasoning: true, vision: false },
   'qwen3-coder-480b-a35b-instruct-turbo': { name: 'Qwen 3 Coder 480B Turbo (web)', context: 256000, window: 40000, output: 65536, reasoning: false, vision: false },
@@ -107,8 +118,8 @@ export const MODELS = {
   'venice-uncensored-role-play': { name: 'Venice Role Play Uncensored (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: false },
   'google-gemma-4-31b-it': { name: 'Gemma 4 31B Instruct (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
   'google-gemma-4-26b-a4b-it': { name: 'Gemma 4 26B A4B Instruct (web)', context: 256000, window: 40000, output: 8192, reasoning: true, vision: true },
-  'aion-labs-aion-3-0': { name: 'Aion 3.0 (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
-  'aion-labs-aion-3-0-mini': { name: 'Aion 3.0 Mini (web)', context: 128000, window: 40000, output: 32768, reasoning: true, vision: false },
+  'aion-labs-aion-3-0': { name: 'Aion 3.0 (web)', context: 128000, window: 38000, output: 32768, reasoning: true, vision: false },
+  'aion-labs-aion-3-0-mini': { name: 'Aion 3.0 Mini (web)', context: 128000, window: 32000, output: 32768, reasoning: true, vision: false },
   'deepseek-ai-DeepSeek-V3.2': { name: 'DeepSeek V3.2 (web)', context: 160000, window: 40000, output: 32768, reasoning: true, vision: false },
   'e2ee-qwen3-6-35b-a3b': { name: 'Qwen 3.6 35B A3B FP8 TEE (web)', context: 32000, window: 20000, output: 4096, reasoning: true, vision: false },
   'e2ee-gemma-4-26b-a4b-uncensored-p': { name: 'Gemma 4 26B A4B Uncensored TEE (web)', context: 64000, window: 40000, output: 4096, reasoning: false, vision: false },
