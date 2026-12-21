@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Context estimates for tool requests.** Include tool schemas, converted
+  messages and reminders in `usage.prompt_tokens`. Flag agent compaction in
+  `usage.venice_web.compaction_detected`, including on discarded attempts.
+
 - **What a turn cost upstream, and a way to keep reasoning after a tool
   loop.** Every emulated-tools answer carries `usage.venice_web`
   (`attempts`, `tool_loops`, `first_attempt_loop`);

@@ -77,6 +77,15 @@ async function chatTurn(events, { stream = false, ...options } = {}) {
 const blocked = new UpstreamUnavailableError('Cloudflare challenge (HTTP 403)', { code: 'cloudflare_challenge' })
 const clientCall = message(0, '{"status":"continue","content":"","tool_calls":[{"name":"read","arguments":{}}]}')
 
+test('usage reports compaction even on a discarded attempt and counts only the kept prompt', async () => {
+  const compact = { type: 'response.output_item.done', item: { type: 'veniceai:compaction', summary: 'sample' } }
+  const { requests, last } = await chatTurn([[compact, ...step(0)], clientCall])
+  const kept = requests[1]
+  const chars = kept.systemPrompt.instructions.length + kept.messages.map((m) => m.content[0].text).join('').length
+  assert.equal(last.usage.prompt_tokens, Math.ceil(chars / 3.2) + kept.messages.length * 4)
+  assert.equal(last.usage.venice_web.compaction_detected, true)
+})
+
 test('a progress message before an interrupted native step cannot be a successful stop', async () => {
   const start = message(0, 'I will look up the color.').slice(0, -1)
   const { last, raw } = await chatTurn([[...start, ...step(1)], blocked, blocked], { stream: true })

@@ -1571,13 +1571,30 @@ function documentTokens(file, texts) {
   return Math.ceil(file.data.length / DOCUMENT_BYTES_PER_TOKEN)
 }
 
+/** Count the actual text sent after tool emulation, without encoding the wire
+ * JSON a second time. The agent's compaction estimate uses characters / 3.2.
+ * Images and files already occur once each in the mapping's media lists. */
+export function mappedPromptTokens(mapping, request = mapping.request, texts) {
+  let chars = request.systemPrompt.instructions.length
+  for (const message of request.messages) {
+    for (const part of message.content) {
+      if (part.type === 'output_text') chars += part.text.length
+    }
+  }
+  const divisor = mapping.route === 'agent' ? 3.2 : 4
+  let total = Math.ceil(chars / divisor) + 4 * request.messages.length
+  for (const image of mapping.images) total += imageTokens(image.data)
+  for (const file of mapping.files) total += countTokens(file.filename) + documentTokens(file, texts)
+  return total
+}
+
 /**
- * Estimated prompt tokens of an OpenAI `messages` array, as the proxy sends it
+ * Estimated prompt tokens of an OpenAI `messages` array before emulation:
  * on: text and tool calls by their text; images and files of the request and
  * of the tool outputs after it (the only ones sent as bytes,
  * `attachmentIndexes()`) by what the model reads; older images and files by their `[image]` / `[file: …]` placeholder.
- * Base64 never counts as text. Used for `usage.prompt_tokens` and the context
- * window check. `texts` optionally maps a document's mediaId to its extracted text.
+ * Base64 never counts as text. `texts` optionally maps a document's mediaId
+ * to its extracted text. Use mappedPromptTokens for emulated tool requests.
  */
 export function promptTokens(messages, { texts } = {}) {
   if (!Array.isArray(messages)) return 0

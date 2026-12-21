@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { crc32, deflateSync } from 'node:zlib'
-import { DOCUMENT_BYTES_PER_TOKEN, UNKNOWN_IMAGE_TOKENS, countTokens, imageDimensions, imageTokens, promptTokens } from '../src/lib/emulate.mjs'
+import { DOCUMENT_BYTES_PER_TOKEN, UNKNOWN_IMAGE_TOKENS, countTokens, imageDimensions, imageTokens, mappedPromptTokens, promptTokens, toVeniceRequest, withRetryReminder } from '../src/lib/emulate.mjs'
 import { staleConfigHint } from '../src/lib/models.mjs'
 
 function chunk(type, data) {
@@ -33,6 +33,32 @@ function png(width, height, metadata = 0) {
 
 const dataUrl = (bytes, type = 'image/png') => `data:${type};base64,${bytes.toString('base64')}`
 const withImage = (bytes) => [{ role: 'user', content: [{ type: 'text', text: 'describe it' }, { type: 'image_url', image_url: { url: dataUrl(bytes) } }] }]
+
+test('mapped usage counts tool schemas, envelopes and the selected reminder once', () => {
+  const tools = Array.from({ length: 146 }, (_, i) => ({ type: 'function', function: { name: `read_${i}`, description: 'abc '.repeat(120) } }))
+  const messages = [
+    { role: 'system', content: 'Use the tools.' },
+    { role: 'user', content: 'x'.repeat(600000) },
+    { role: 'assistant', tool_calls: [{ id: '1', function: { name: 'read_0', arguments: '{}' } }] },
+    { role: 'tool', tool_call_id: '1', content: 'line one\n"two"' },
+  ]
+  const mapping = toVeniceRequest({ model: 'deepseek-v4-1-flash-uncensored', tools, messages })
+  const { request } = mapping
+  const chars = request.systemPrompt.instructions.length + request.messages.map((m) => m.content[0].text).join('').length
+  for (const [route, divisor] of [['agent', 3.2], ['classic', 4]]) {
+    mapping.route = route
+    const total = mappedPromptTokens(mapping)
+    assert.equal(total, Math.ceil(chars / divisor) + 4 * request.messages.length)
+    assert.ok(total > promptTokens(messages) + 15000)
+    assert.ok(mappedPromptTokens(mapping, withRetryReminder(request)) > total)
+  }
+})
+
+test('mapped usage counts only the images actually sent, independent of base64 length', () => {
+  const estimate = (bytes) => mappedPromptTokens({ ...toVeniceRequest({ model: 'deepseek-v4-1-flash-uncensored', messages: withImage(bytes) }), route: 'agent' })
+  assert.equal(estimate(png(800, 600)), estimate(png(800, 600, 200000)))
+  assert.equal(estimate(png(1024, 1024)) - estimate(png(512, 512)), 3 * 170)
+})
 
 test('two PNGs with the same pixels and different metadata cost the same tokens', () => {
   const plain = png(800, 600)

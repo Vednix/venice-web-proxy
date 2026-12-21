@@ -18,6 +18,7 @@ import {
   buildJudgeRequest,
   countTokens,
   EMPTY_MARKER,
+  mappedPromptTokens,
   promptTokens,
   inspectCalls,
   isEmptyAnswer,
@@ -521,6 +522,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
   yield chunk({ role: 'assistant', content: '' })
 
   let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal, send)
+  let acceptedRequest = mapping.request
   let message = null
   // what the turn cost upstream, reported in `usage.venice_web`: attempts sent
   // and how many of them Venice's own tool loop cut off
@@ -539,6 +541,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
         text,
       )
       trace.attempts = attempt
+      if (collected.compacted) trace.compaction_detected = true
       if (collected.serverLoop) trace.tool_loops++
       if (collected.serverLoop && attempt === 1) trace.first_attempt_loop = true
       if (collected.serverLoop) {
@@ -602,6 +605,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
         if (retryState.reasoning) reasoningShown = true
         const retryMessage = read(retryState.text, retryState)
         if (preferAnswer(retryMessage, message, { replaceAnswer: decision.replaceAnswer })) {
+          acceptedRequest = retryRequest
           state = retryState
           message = retryMessage
           log('  ~ retry improved the reply')
@@ -667,7 +671,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
     }
   }
 
-  const prompt = promptTokens(body.messages, { texts: documentTexts(mapping.documents) })
+  const prompt = chatPromptTokens(body, mapping, acceptedRequest)
   const reasoningTokens = countTokens(state.reasoning)
   const completion = countTokens(contentForUsage) + reasoningTokens
   yield chunk({}, finish, {
@@ -1007,6 +1011,11 @@ function documentTexts(documents) {
   return texts
 }
 
+function chatPromptTokens(body, mapping, request = mapping.request) {
+  const texts = documentTexts(mapping.documents)
+  return mapping.emulatedTools ? mappedPromptTokens(mapping, request, texts) : promptTokens(body.messages, { texts })
+}
+
 /** Warned once per reason, so a stale OpenCode config does not flood the log. */
 const staleWarned = new Set()
 
@@ -1037,7 +1046,7 @@ async function handleChat(req, res, chat) {
     deepStripNulls(next.request)
     Object.assign(mapping, { request: next.request, images: next.images, files: next.files, media: next.media })
   }
-  const stale = staleConfigHint(requested, promptTokens(body.messages), mapping.route)
+  const stale = staleConfigHint(requested, chatPromptTokens(body, mapping), mapping.route)
   const staleKey = stale && (MODELS[requested] ? `window:${requested}` : `alias:${requested}`)
   if (stale && !staleWarned.has(staleKey)) {
     staleWarned.add(staleKey)
@@ -1089,7 +1098,7 @@ async function handleChat(req, res, chat) {
   if (!upstream.ok) {
     const text = await upstream.text().catch(() => '')
     const model = MODELS[body.model]
-    const tokens = promptTokens(body.messages, { texts: documentTexts(mapping.documents) })
+    const tokens = chatPromptTokens(body, mapping)
     const tooLong = promptTooLongError(upstream.status, text, (model && windowFor(model, mapping.route)) ?? model?.context, tokens)
     if (tooLong) {
       warn(`   ~ Venice refused a ~${tokens}-token prompt for ${body.model} (${mapping.route}) as too long (userPromptTooLong); answered context_length_exceeded so the app compacts`)

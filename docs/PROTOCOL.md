@@ -373,6 +373,8 @@ So the proxy hides the tool machinery from Venice entirely and asks the model fo
 
 The proxy then emits real OpenAI `tool_calls` and, on the next turn, sends each result back once in arrival order as `{"tool_result": {"tool_call_id": …, "name": …, "content": …}}`. The name comes from the preceding call with the same ID; it is omitted for unmatched results. Arguments stay on the original call. Public `text`, `input_text` and `output_text` parts survive the conversion. The reminder asks the model to reuse sufficient results; the proxy never suppresses a valid repeated action based on text similarity.
 
+**Usage with emulated tools.** `usage.prompt_tokens` estimates the kept request's system instructions (including schemas), envelopes and reminders. Text is counted after conversion, without another layer of JSON escaping, at 3.2 characters per token on the agent route and 4 on classic, plus framing and media estimates. Discarded attempts are not added. `usage.venice_web.compaction_detected` is true when a collected attempt reported compaction, even if a retry replaced it. Compaction can preserve the full prompt (§2d); this flag alone does not establish information loss. Clients can compact earlier using the estimate. No local hard cutoff is inferred from it.
+
 ### Reliability measures
 
 A small model asked for a custom format is *usually* compliant, but not always. Four measures, each measured on ~6-12 runs of a real OpenCode session:
