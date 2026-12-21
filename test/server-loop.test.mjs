@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { collectStream } from '../src/lib/server.mjs'
+import { Readable } from 'node:stream'
+import { collectStream, createServer } from '../src/lib/server.mjs'
+import { UpstreamUnavailableError } from '../src/lib/venice.mjs'
 import { NATIVE_CALL_REMINDER, clientToolFor, nativeCallReminder, preferAnswer, serverLoopMessage, shouldRetry } from '../src/lib/emulate.mjs'
 
 const sse = (events, { close = true } = {}) => {
@@ -40,6 +42,71 @@ async function drain(generator) {
 
 const mapping = { emulatedTools: true, request: { modelId: 'm' } }
 const chunk = (delta) => ({ delta })
+
+// Exercise the HTTP handler without opening a socket or loading a session.
+async function chatTurn(events, { stream = false, ...options } = {}) {
+  const requests = []
+  const send = async (request) => {
+    requests.push(request)
+    const event = events[requests.length - 1]
+    if (event instanceof Error) throw event
+    if (typeof event === 'number') return new Response(null, { status: event })
+    return { ok: true, body: sse(event).body }
+  }
+  const handler = createServer({ apiKey: null, chat: { send, retryMs: 0, ...options } })
+  const body = {
+    model: 'deepseek-v4-1-flash', reasoning_effort: 'high', stream,
+    tools: [{ type: 'function', function: { name: 'read', parameters: { type: 'object' } } }],
+    messages: [{ role: 'user', content: 'Read the color.' }],
+  }
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
+    url: '/v1/chat/completions', method: 'POST', headers: { host: 'localhost' },
+  })
+  let status, raw = ''
+  await handler(req, {
+    writeHead(code) { status = code },
+    write(data) { raw += data },
+    end(data = '') { raw += data },
+  })
+  const frames = stream && status === 200
+    ? raw.split('\n').filter((s) => s.startsWith('data: {')).map((s) => JSON.parse(s.slice(6)))
+    : [JSON.parse(raw)]
+  return { status, requests, frames, last: frames.at(-1), raw }
+}
+
+const blocked = new UpstreamUnavailableError('Cloudflare challenge (HTTP 403)', { code: 'cloudflare_challenge' })
+const clientCall = message(0, '{"status":"continue","content":"","tool_calls":[{"name":"read","arguments":{}}]}')
+
+for (const stream of [true, false]) {
+  test(`recover once from a challenge during a tool retry (stream=${stream})`, async () => {
+    const { requests, last, raw } = await chatTurn([step(0), blocked, clientCall], { stream })
+    assert.equal(requests.length, 3)
+    assert.deepEqual(requests[1], requests[2])
+    assert.equal(last.choices[0].finish_reason, 'tool_calls')
+    assert.doesNotMatch(raw, /empty reply/)
+  })
+
+  test(`a persistent challenge is a typed failure, never a blank success (stream=${stream})`, async () => {
+    const { status, requests, last, raw } = await chatTurn([step(0), blocked, blocked], { stream })
+    assert.equal(requests.length, 3)
+    assert.equal(status, stream ? 200 : 503)
+    assert.equal(last.error.code, 'cloudflare_challenge')
+    if (stream) assert.equal(last.error.status, 503)
+    assert.doesNotMatch(raw, /empty reply|"finish_reason":"stop"|\[DONE\]/)
+  })
+}
+
+test('the first send and subsequent tool retries share one transient retry', async () => {
+  const { requests, last } = await chatTurn([blocked, step(0), blocked, clientCall])
+  assert.equal(requests.length, 3)
+  assert.equal(last.error.code, 'cloudflare_challenge')
+})
+
+test('a refused tool retry preserves the HTTP status', async () => {
+  const { status, last } = await chatTurn([step(0), 429])
+  assert.equal(status, 429)
+  assert.equal(last.error.code, 'venice_rate_limited')
+})
 
 test('collectStream stops a Venice tool loop at its first native step', async () => {
   const events = [...step(0), ...step(1), ...step(2), ...step(3), ...step(4), ...message(5, 'gave up')]

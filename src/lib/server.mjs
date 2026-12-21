@@ -11,6 +11,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
 import { apiBase, apiKey as configApiKey, chatRoute, debug, dumpFile, editDailyLimit, host, imageDailyLimit, imageRoute, judgeEnabled, judgeModel, judgeTimeoutMs, logContent, loopReasoning, port, providerID, reasoningOverride, usageReset } from './config.mjs'
 import {
   applyFallback,
@@ -18,6 +19,7 @@ import {
   countTokens,
   promptTokens,
   inspectCalls,
+  isEmptyAnswer,
   isToolOutputMessage,
   judgeDecision,
   newestImage,
@@ -97,6 +99,23 @@ function upstreamError(res, error, stage) {
 
 /** Pause before the one retry of a request that failed for a passing reason. */
 const TRANSIENT_RETRY_MS = 1500
+
+// Share one transient retry across the initial send, image recovery and tool
+// retries. Only a failed send is replayed; never replay a partially read stream.
+function chatSender({ send = sendChat, retryMs = TRANSIENT_RETRY_MS } = {}) {
+  let retried = false
+  return async (request, mapping, signal) => {
+    try {
+      return await send(request, mapping, signal)
+    } catch (error) {
+      if (retried || !(error instanceof UpstreamUnavailableError) || signal.aborted) throw error
+      retried = true
+      warn(`   ~ ${error.code}: ${error.message}; trying once more`)
+      await pause(retryMs, undefined, { signal })
+      return send(request, mapping, signal)
+    }
+  }
+}
 
 /**
  * Venice's refusal of a prompt that is too long (HTTP 413
@@ -486,7 +505,7 @@ async function askJudge(body, message, signal) {
  * upstream attempt (free on the web plan). `preferAnswer()` decides whether the
  * retry replaces the first answer, so a retry can never blank out a good reply.
  */
-async function* openaiChunks(body, mapping, upstreamBody, signal) {
+async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
   const id = `chatcmpl-${randomUUID().replaceAll('-', '')}`
   const created = Math.floor(Date.now() / 1000)
   const chunk = (delta, finish = null, extra = {}) => ({
@@ -500,7 +519,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
 
   yield chunk({ role: 'assistant', content: '' })
 
-  let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal)
+  let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal, send)
   let message = null
   // what the turn cost upstream, reported in `usage.venice_web`: attempts sent
   // and how many of them Venice's own tool loop cut off
@@ -568,8 +587,13 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
         if (decision.disableReasoning && loopReasoning !== 'keep') noReasoning = true
         const retryRequest = withRetryReminder(mapping.request, decision.reminder)
         if (noReasoning) retryRequest.reasoningMode = 'disabled'
-        const retryResponse = await sendChat(retryRequest, mapping, signal)
-        if (!retryResponse.ok) break
+        const retryResponse = await send(retryRequest, mapping, signal)
+        if (!retryResponse.ok) {
+          const { status } = retryResponse
+          await retryResponse.body?.cancel().catch(() => {})
+          const code = status === 401 ? 'venice_signed_out' : status === 429 ? 'venice_rate_limited' : 'upstream_error'
+          throw new UpstreamUnavailableError(`Venice rejected the chat retry (HTTP ${status})`, { status, code })
+        }
         // the retry's reasoning streams after the first attempt's: keep them apart
         if (state.reasoning || reasoningShown) yield chunk({ reasoning_content: '\n\n' })
         // the last allowed retry runs to the end, so the turn always gets an answer
@@ -590,7 +614,13 @@ async function* openaiChunks(body, mapping, upstreamBody, signal) {
           else if (decision.reason.startsWith('judge:')) break
         }
       } catch (error) {
-        warn('  ~ retry failed:', error.message)
+        // A stopped loop has no usable answer. Hiding this error would turn a
+        // failed request into a successful completion containing '(empty reply)'.
+        if (isEmptyAnswer(message) || message.problems?.length || message.brokenEnvelope) {
+          if (error instanceof SignInError || error instanceof UpstreamUnavailableError) throw error
+          throw new UpstreamUnavailableError('Venice chat retry failed before a usable response arrived', { status: 502, code: 'chat_retry_failed' })
+        }
+        warn(`  ~ retry failed (${upstreamFailure(error).code}), keeping the earlier answer`)
         break
       }
     }
@@ -972,7 +1002,7 @@ const staleWarned = new Set()
 /** Logged once per message, so a missing prompt file does not flood the log. */
 const promptWarned = new Set()
 
-async function handleChat(req, res) {
+async function handleChat(req, res, chat) {
   let body = await readJson(req)
   const requested = body.model
   body.model = resolveModelId(body.model)
@@ -1036,18 +1066,11 @@ async function handleChat(req, res) {
   const abort = new AbortController()
   req.on('aborted', () => abort.abort())
 
+  const send = chatSender(chat)
   let upstream
   try {
     if (mapping.route === 'classic' && mapping.files.length) mapping.documents = await readDocuments(mapping.files, abort.signal)
-    try {
-      upstream = await sendChat(mapping.request, mapping, abort.signal)
-    } catch (error) {
-      // a Cloudflare challenge or a Clerk hiccup usually passes within seconds
-      if (!(error instanceof UpstreamUnavailableError) || abort.signal.aborted) throw error
-      warn(`   ~ ${error.code}: ${error.message}; trying once more`)
-      await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_MS))
-      upstream = await sendChat(mapping.request, mapping, abort.signal)
-    }
+    upstream = await send(mapping.request, mapping, abort.signal)
   } catch (error) {
     return upstreamError(res, error, 'chat request failed')
   }
@@ -1066,7 +1089,7 @@ async function handleChat(req, res) {
     return openaiError(res, upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`, errorType(upstream.status), code)
   }
 
-  const chunks = openaiChunks(body, mapping, upstream.body, abort.signal)
+  const chunks = openaiChunks(body, mapping, upstream.body, abort.signal, send)
 
   if (body.stream === false) {
     const message = { role: 'assistant', content: '' }
@@ -1117,8 +1140,9 @@ async function handleChat(req, res) {
     for await (const part of chunks) res.write(`data: ${JSON.stringify(part)}\n\n`)
     res.write('data: [DONE]\n\n')
   } catch (error) {
-    warn('stream error:', error.message)
-    res.write(`data: ${JSON.stringify({ error: { message: error.message } })}\n\n`)
+    const { status, code } = upstreamFailure(error)
+    warn(`stream error: ${status} ${code}: ${error.message}`)
+    res.write(`data: ${JSON.stringify({ error: { message: error.message, type: errorType(status), code, status } })}\n\n`)
   } finally {
     stopKeepalive()
   }
@@ -1139,10 +1163,10 @@ export function keyMatches(headers, expected) {
 }
 
 /**
- * @param {{ apiKey?: string | null }} [options] the key clients must send
+ * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number} }} [options] the key clients must send
  *   (default: `VENICE_WEB_API_KEY` / `VENICE_WEB_API_KEY_FILE`); null = open
  */
-export function createServer({ apiKey = configApiKey } = {}) {
+export function createServer({ apiKey = configApiKey, chat } = {}) {
   return async function handler(req, res) {
     const url = new URL(req.url, `http://${req.headers.host}`)
     try {
@@ -1194,7 +1218,7 @@ export function createServer({ apiKey = configApiKey } = {}) {
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/chat/completions')) {
-        return await handleChat(req, res)
+        return await handleChat(req, res, chat)
       }
 
       if (req.method === 'POST' && url.pathname === '/reload') {
