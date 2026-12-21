@@ -371,7 +371,7 @@ So the proxy hides the tool machinery from Venice entirely and asks the model fo
 
 `status` is `continue` (more work, a tool call follows), `done` (the request is finished) or `ask` (a question only the user can answer). It is how the proxy learns whether a turn may end without reading the prose (§4.7).
 
-The proxy then emits real OpenAI `tool_calls` and, on the next turn, sends results back as a user message containing `{"tool_result": {"tool_call_id": …, "content": …}}`.
+The proxy then emits real OpenAI `tool_calls` and, on the next turn, sends each result back once in arrival order as `{"tool_result": {"tool_call_id": …, "name": …, "content": …}}`. The name comes from the preceding call with the same ID; it is omitted for unmatched results. Arguments stay on the original call. Public `text`, `input_text` and `output_text` parts survive the conversion. The reminder asks the model to reuse sufficient results; the proxy never suppresses a valid repeated action based on text similarity.
 
 ### Reliability measures
 
