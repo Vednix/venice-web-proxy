@@ -16,11 +16,11 @@ test("Venice's userPromptTooLong becomes the error OpenAI clients compact on", (
   assert.equal(promptTooLongError(400, '{"error":"Invalid request body"}', 38000), null)
 })
 
-test('the classic route variants of DeepSeek 1017 and GLM 5.3 Flash stay under the ~40k refusal', () => {
-  for (const id of ['deepseek-v4-1-flash-1214-classic', 'z-ai-glm-5-3-flash-classic']) {
-    assert.ok(windowFor(MODELS[id]) < 40000, id)
-    const { limit } = openCodeModel(MODELS[id])
-    assert.ok(limit.context - limit.output < 40000, id)
+test('the long classic-route windows stay under what Venice read whole on 2026-12-20', () => {
+  // read whole / first truncated, in the proxy's tokens: DeepSeek 1214 640k / 680k,
+  // GLM 5.3 Flash 680k / 720k, GLM 5.2 640k / 680k (scripts/measure-context.mjs)
+  for (const [id, read] of [['deepseek-v4-1-flash-1214-classic', 640000], ['z-ai-glm-5-3-flash-classic', 680000], ['zai-org-glm-5.2', 640000]]) {
+    assert.ok(windowFor(MODELS[id]) <= read, id)
   }
-  for (const id of ['deepseek-v4-1-flash-1214', 'z-ai-glm-5-3-flash']) assert.ok(windowFor(MODELS[id], 'classic') < 40000, id)
+  for (const [id, read] of [['deepseek-v4-1-flash-1214', 640000], ['z-ai-glm-5-3-flash', 680000]]) assert.ok(windowFor(MODELS[id], 'classic') <= read, id)
 })

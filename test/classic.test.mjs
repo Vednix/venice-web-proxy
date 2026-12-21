@@ -340,7 +340,8 @@ test('agent-route models: the window stops before Venice compacts, the classic w
     assert.equal(windowFor(model, 'classic'), model.classicWindow)
   }
   assert.equal(windowFor(MODELS['qwen3-5-35b-a3b'], 'classic'), 40000)
-  assert.equal(windowFor(MODELS['zai-org-glm-5.2']), undefined)
+  // GLM 5.2 read 640k tokens whole and dropped the start at 680k (2026-12-20)
+  assert.equal(windowFor(MODELS['zai-org-glm-5.2']), 600000)
 })
 
 test('openCodeModel: the classic window is the context limit, with room left for the conversation', async () => {
@@ -348,7 +349,7 @@ test('openCodeModel: the classic window is the context limit, with room left for
   const small = openCodeModel(MODELS['qwen3-coder-480b-a35b-instruct-turbo'])
   assert.deepEqual(small.limit, { context: 40000, output: 8000 })
   const full = openCodeModel(MODELS['zai-org-glm-5.2'])
-  assert.deepEqual(full.limit, { context: 1000000, output: 131072 })
+  assert.deepEqual(full.limit, { context: 600000, output: 120000 })
   assert.deepEqual(openCodeModel(MODELS['deepseek-v4-1-flash-uncensored'], 'agent').limit, { context: 300000, output: 60000 })
   assert.deepEqual(openCodeModel(MODELS['deepseek-v4-1-flash-uncensored'], 'classic').limit, { context: 35000, output: 7000 })
   for (const model of Object.values(MODELS)) {

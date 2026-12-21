@@ -34,14 +34,15 @@ test('configDrift: a config from the original version is reported', () => {
 
 test('configDrift follows the forced chat route', () => {
   const agent = current()
-  assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
+  assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored'])
 })
 
 test('staleConfigHint: old ids and prompts past the window, nothing for a normal request', () => {
   assert.match(staleConfigHint('deepseek-v4-1-flash-free', 100, 'agent'), /old id deepseek-v4-1-flash-free \(now deepseek-v4-1-flash-uncensored\)/)
   assert.match(staleConfigHint('qwen3-5-35b-a3b', 45000, 'classic'), /~45000-token prompt for qwen3-5-35b-a3b, which reads about 40000/)
   assert.equal(staleConfigHint('qwen3-5-35b-a3b', 30000, 'classic'), null)
-  assert.equal(staleConfigHint('zai-org-glm-5.2', 900000, 'classic'), null)
+  assert.equal(staleConfigHint('zai-org-glm-5.2', 500000, 'classic'), null)
+  assert.match(staleConfigHint('zai-org-glm-5.2', 900000, 'classic'), /reads about 600000/)
   assert.equal(staleConfigHint('deepseek-v4-1-flash-uncensored', 100000, 'agent'), null)
   assert.match(staleConfigHint('deepseek-v4-1-flash-uncensored', 100000, 'classic'), /reads about 35000/)
 })
