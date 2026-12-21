@@ -1083,6 +1083,9 @@ async function handleChat(req, res) {
     }
     if (message.tool_calls && !message.content) message.content = null
     if (!message.content && !message.tool_calls) message.content = ''
+    // `reasoning` (OpenRouter's name) and `reasoning_content` (DeepSeek's, which
+    // streamed answers use too): clients read one or the other
+    if (message.reasoning) message.reasoning_content = message.reasoning
     return json(res, 200, {
       id: `chatcmpl-${randomUUID().replaceAll('-', '')}`,
       object: 'chat.completion',
