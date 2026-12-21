@@ -28,6 +28,7 @@ import {
   parseJudgeVerdict,
   parseToolReply,
   preferAnswer,
+  requestIndex,
   serverLoopMessage,
   shouldRetry,
   AttachmentError,
@@ -39,6 +40,7 @@ import {
   withRetryReminder,
 } from './emulate.mjs'
 import { DEFAULT_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS, followsSystemPrompt, proOnly, resolveModelId, routeFor, staleConfigHint, upstreamId, windowFor } from './models.mjs'
+import { RECHECK_CALL, newReadsOnly, repeatsOnly, reviewVerdict } from './repeated-results.mjs'
 import {
   CLASSIC_PATH,
   answerStarted,
@@ -473,12 +475,14 @@ async function readDocuments(files, signal) {
  * failure (network, timeout, an unreadable verdict) returns `null`, which keeps
  * the reply: the judge can only add a retry, never block an answer.
  */
-async function askJudge(body, message, signal) {
+async function askJudge(body, message, signal, original) {
   const model = judgeModel || body.model
   const timeout = AbortSignal.timeout(judgeTimeoutMs)
   const route = routeFor(model, chatRoute)
   try {
-    const request = { ...buildJudgeRequest(body, message, model), modelId: upstreamId(model, route) }
+    const review = buildJudgeRequest(body, message, model, original)
+    if (!review) return null
+    const request = { ...review, modelId: upstreamId(model, route) }
     const response = await sendChat(request, { route, images: [], media: [] }, signal ? AbortSignal.any([signal, timeout]) : timeout, 'chat-judge')
     if (!response.ok) {
       await response.body?.cancel()
@@ -489,6 +493,7 @@ async function askJudge(body, message, signal) {
     let step
     do step = await collected.next()
     while (!step.done)
+    if (original) return reviewVerdict(step.value)
     const verdict = parseJudgeVerdict(step.value.text)
     if (!verdict) warn(`  ~ judge: unreadable verdict ${excerpt(step.value.text, 80)}, keeping the reply`)
     return verdict
@@ -507,7 +512,7 @@ async function askJudge(body, message, signal) {
  * upstream attempt (free on the web plan). `preferAnswer()` decides whether the
  * retry replaces the first answer, so a retry can never blank out a good reply.
  */
-async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPolicy = loopReasoning) {
+async function* openaiChunks(body, mapping, upstreamBody, signal, send, { loopPolicy = loopReasoning, judge = askJudge } = {}) {
   const id = `chatcmpl-${randomUUID().replaceAll('-', '')}`
   const created = Math.floor(Date.now() / 1000)
   const chunk = (delta, finish = null, extra = {}) => ({
@@ -530,6 +535,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
 
   if (mapping.emulatedTools) {
     const available = [...mapping.toolNames]
+    if (mapping.repeated) trace.repeated_result = true
     let attempt = 0
     const read = (text, collected) => {
       // every attempt, not only the one that is kept: discarded retries are where
@@ -573,10 +579,17 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
     for (;;) {
       let decision = pending ?? shouldRetry({ message, lastRole: last?.role, available })
       pending = null
+      // A valid call may be an intentional poll. Give the model one chance
+      // to reconsider within the format budget; never execute or drop it here.
+      const recheck = judgeEnabled && judged < 2 && !decision.retry && !trace.repeat_recheck && formatRetries < 2 && repeatsOnly(message.tool_calls, mapping.repeated)
+      if (recheck) {
+        trace.repeat_recheck = true
+        decision = { retry: true, reason: 'repeated lookup', reminder: RECHECK_CALL }
+      }
       if (decision.judge) {
         if (!judgeEnabled || judged >= 2) break
         judged++
-        const verdict = await askJudge(body, message, signal)
+        const verdict = await judge(body, message, signal)
         if (verdict) log(`  ~ judge: ${verdict.verdict}${verdict.reason && logContent ? ` (${preview(verdict.reason, 100)})` : ''}`)
         decision = judgeDecision(verdict?.verdict)
       }
@@ -596,14 +609,32 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
           const code = status === 401 ? 'venice_signed_out' : status === 429 ? 'venice_rate_limited' : 'upstream_error'
           throw new UpstreamUnavailableError(`Venice rejected the chat retry (HTTP ${status})`, { status, code })
         }
-        // the retry's reasoning streams after the first attempt's: keep them apart
-        if (state.reasoning || reasoningShown) yield chunk({ reasoning_content: '\n\n' })
+        // A speculative recheck may be discarded in favour of a valid call.
+        // Delay its reasoning until we know which decision will be sent.
+        const separate = state.reasoning || reasoningShown
+        if (separate && !recheck) yield chunk({ reasoning_content: '\n\n' })
         // Never let the final attempt run Venice's own tool loop unchecked.
-        const retryState = yield* collectStream(retryResponse.body, mapping, chunk, {
+        const retryState = yield* collectStream(retryResponse.body, mapping, recheck ? () => null : chunk, {
           stopServerLoop: true,
         })
-        if (retryState.reasoning) reasoningShown = true
         const retryMessage = read(retryState.text, retryState)
+        if (recheck) {
+          if (!retryState.terminal || !retryMessage.sawEnvelope || retryMessage.brokenEnvelope || retryMessage.problems?.length) break
+          if (retryMessage.tool_calls) {
+            if (!newReadsOnly(retryMessage.tool_calls, body.messages, requestIndex(body.messages))) break
+          } else if (retryMessage.status !== 'done' || !retryMessage.content?.trim()) break
+          // Repetition may be intentional. Require an independent verdict
+          // for both a different lookup and a final answer.
+          judged++
+          if ((await judge(body, retryMessage, signal, message))?.verdict !== 'redirect') break
+          if (retryState.reasoning) yield chunk({ reasoning_content: (separate ? '\n\n' : '') + retryState.reasoning })
+          trace.repeat_redirected = true
+          acceptedRequest = retryRequest
+          state = retryState
+          message = retryMessage
+          break
+        }
+        if (retryState.reasoning) reasoningShown = true
         if (preferAnswer(retryMessage, message, { replaceAnswer: decision.replaceAnswer })) {
           acceptedRequest = retryRequest
           state = retryState
@@ -617,6 +648,10 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
           else if (decision.reason.startsWith('judge:')) break
         }
       } catch (error) {
+        if (recheck && !signal?.aborted) {
+          warn(`  ~ lookup recheck failed (${upstreamFailure(error).code}), keeping the valid call`)
+          break
+        }
         // A stopped loop has no usable answer. Hiding this error would turn a
         // failed request into a successful completion containing '(empty reply)'.
         if (isEmptyAnswer(message) || message.status === 'continue' || message.problems?.length || message.brokenEnvelope) {
@@ -1036,12 +1071,13 @@ async function handleChat(req, res, chat) {
     warn(configured.error)
   }
   body = withDefaultSystemPrompt(body, configured.prompt)
-  const mapping = toVeniceRequest(body, { reasoning: reasoningOverride })
-  mapping.route = routeFor(body.model, chatRoute)
+  const route = routeFor(body.model, chatRoute)
+  const mapping = toVeniceRequest(body, { reasoning: reasoningOverride, route })
+  mapping.route = route
   mapping.request.modelId = upstreamId(body.model, mapping.route)
   // the same request without the images Venice refused (collectWithoutRefusedImages)
   mapping.rebuild = (refused) => {
-    const next = toVeniceRequest(body, { reasoning: reasoningOverride, refused })
+    const next = toVeniceRequest(body, { reasoning: reasoningOverride, refused, route })
     next.request.modelId = upstreamId(body.model, mapping.route)
     deepStripNulls(next.request)
     Object.assign(mapping, { request: next.request, images: next.images, files: next.files, media: next.media })
@@ -1109,7 +1145,7 @@ async function handleChat(req, res, chat) {
     return openaiError(res, upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`, errorType(upstream.status), code)
   }
 
-  const chunks = openaiChunks(body, mapping, upstream.body, abort.signal, send, chat?.loopPolicy)
+  const chunks = openaiChunks(body, mapping, upstream.body, abort.signal, send, chat)
 
   if (body.stream === false) {
     const message = { role: 'assistant', content: '' }
@@ -1183,7 +1219,7 @@ export function keyMatches(headers, expected) {
 }
 
 /**
- * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number, loopPolicy?: string} }} [options] the key clients must send
+ * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number, loopPolicy?: string, judge?: Function} }} [options] the key clients must send
  *   (default: `VENICE_WEB_API_KEY` / `VENICE_WEB_API_KEY_FILE`); null = open
  */
 export function createServer({ apiKey = configApiKey, chat } = {}) {

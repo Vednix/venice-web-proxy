@@ -44,7 +44,7 @@ const mapping = { emulatedTools: true, request: { modelId: 'm' } }
 const chunk = (delta) => ({ delta })
 
 // Exercise the HTTP handler without opening a socket or loading a session.
-async function chatTurn(events, { stream = false, ...options } = {}) {
+async function chatTurn(events, { stream = false, input = {}, ...options } = {}) {
   const requests = []
   const stages = []
   const send = async (request, _mapping, _signal, stage) => {
@@ -55,11 +55,12 @@ async function chatTurn(events, { stream = false, ...options } = {}) {
     if (typeof event === 'number') return new Response(null, { status: event })
     return { ok: true, body: sse(event).body }
   }
-  const handler = createServer({ apiKey: null, chat: { send, retryMs: 0, ...options } })
+  const handler = createServer({ apiKey: null, chat: { send, retryMs: 0, judge: async () => null, ...options } })
   const body = {
     model: 'deepseek-v4-1-flash', reasoning_effort: 'high', stream,
     tools: [{ type: 'function', function: { name: 'read', parameters: { type: 'object' } } }],
     messages: [{ role: 'user', content: 'Read the color.' }],
+    ...input,
   }
   const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
     url: '/v1/chat/completions', method: 'POST', headers: { host: 'localhost' },
@@ -78,6 +79,100 @@ async function chatTurn(events, { stream = false, ...options } = {}) {
 
 const blocked = new UpstreamUnavailableError('Cloudflare challenge (HTTP 403)', { code: 'cloudflare_challenge' })
 const clientCall = message(0, '{"status":"continue","content":"","tool_calls":[{"name":"read","arguments":{}}]}')
+
+const repeatedInput = {
+  model: 'deepseek-v4-1-flash-uncensored',
+  messages: [{ role: 'user', content: 'Report the color and quantity.' }, ...['first', 'second'].flatMap((id) => [
+    { role: 'assistant', tool_calls: [{ id, type: 'function', function: { name: 'read', arguments: '{"path":"order"}' } }] },
+    { role: 'tool', tool_call_id: id, content: 'green; quantity in units' },
+  ])],
+}
+const readFiles = (...paths) => message(0, JSON.stringify({
+  status: 'continue', content: '', tool_calls: paths.map((path) => ({ name: 'read', arguments: { path } })),
+}))
+
+for (const stream of [true, false]) {
+  test(`reconsider a third identical read before emitting client calls (stream=${stream})`, async () => {
+    const judge = async () => ({ verdict: 'redirect' })
+    const result = await chatTurn([readFiles('order'), readFiles('units')], { stream, input: repeatedInput, judge })
+    assert.equal(result.status, 200)
+    assert.equal(result.requests.length, 2)
+    assert.equal(result.last.choices[0].finish_reason, 'tool_calls')
+    assert.doesNotMatch(result.raw, /order/)
+    assert.match(result.raw, /units/)
+    assert.equal(result.last.usage.venice_web.repeat_redirected, true)
+    assert.equal(result.last.usage.venice_web.tool_loops, 0)
+    assert.deepEqual(result.requests.map((r) => r.reasoningMode), ['enabled', 'enabled'])
+  })
+}
+
+test('a new or mixed batch passes through, and a deliberate poll is reconsidered only once', async () => {
+  for (const paths of [['units'], ['order', 'units']]) {
+    const { requests, last } = await chatTurn([readFiles(...paths)], { input: repeatedInput })
+    assert.equal(requests.length, 1)
+    assert.equal(last.usage.venice_web.repeated_result, true)
+    assert.equal(last.choices[0].message.tool_calls.length, paths.length)
+  }
+  const poll = readFiles('order')
+  for (const second of [poll, step(0), 429, message(0, '{}'), message(0, '{"status":"continue","content":"wait","tool_calls":[]}')]) {
+    const { requests, last } = await chatTurn([poll, second], { input: repeatedInput })
+    assert.equal(requests.length, 2)
+    assert.equal(last.usage.venice_web.repeat_recheck, true)
+    assert.equal(last.choices[0].message.tool_calls.length, 1)
+    assert.equal(last.choices[0].message.tool_calls[0].function.arguments, '{"path":"order"}')
+  }
+})
+
+test('a recheck shares the retry budget with native recovery', async () => {
+  const { requests, last } = await chatTurn([step(0), step(0), readFiles('order')], { input: repeatedInput })
+  assert.equal(requests.length, 3)
+  assert.equal(last.usage.venice_web.repeat_recheck, undefined)
+  assert.equal(last.choices[0].finish_reason, 'tool_calls')
+})
+
+test('require a positive verdict to replace a lookup with an answer; preserve pending polls', async () => {
+  const answer = message(0, '{"status":"done","content":"Green","tool_calls":[]}')
+  for (const verdict of ['keep', 'finished', undefined, 'redirect']) {
+    const judge = async () => verdict && { verdict }
+    const { requests, last } = await chatTurn([readFiles('order'), answer], { input: repeatedInput, judge })
+    assert.equal(requests.length, 2)
+    assert.equal(last.choices[0].finish_reason, verdict === 'redirect' ? 'stop' : 'tool_calls')
+    assert.equal(!!last.usage.venice_web.repeat_redirected, verdict === 'redirect')
+  }
+})
+
+test('discard speculative reasoning and keep the original call for a mixed batch or question', async () => {
+  for (const retry of [readFiles('order', 'units'), message(0, '{"status":"ask","content":"Continue?","tool_calls":[]}')]) {
+    const candidate = [{ type: 'response.reasoning_text.delta', delta: 'discard-me' }, ...retry]
+    const { raw, last } = await chatTurn([readFiles('order'), candidate], { input: repeatedInput, stream: true })
+    assert.doesNotMatch(raw, /discard-me|Continue\?|units/)
+    assert.match(raw, /order/)
+    assert.equal(last.usage.venice_web.repeat_redirected, undefined)
+  }
+})
+
+test('accept a fresh read with its reasoning exactly once and never substitute a write', async () => {
+  const candidate = [{ type: 'response.reasoning_text.delta', delta: 'accepted-marker' }, ...readFiles('units')]
+  const judge = async () => ({ verdict: 'redirect' })
+  const { raw } = await chatTurn([readFiles('order'), candidate], { input: repeatedInput, stream: true, judge })
+  assert.equal(raw.match(/accepted-marker/g)?.length, 1)
+  const input = { ...repeatedInput, tools: ['read', 'write'].map((name) => ({ type: 'function', function: { name } })) }
+  const write = message(0, '{"status":"continue","tool_calls":[{"name":"write","arguments":{"path":"other"}}]}')
+  const { last } = await chatTurn([readFiles('order'), write], { input, judge })
+  assert.equal(last.choices[0].message.tool_calls[0].function.name, 'read')
+})
+
+test('no unrelated diversion when the user requested a poll or the judge failed', async () => {
+  const input = { ...repeatedInput, messages: repeatedInput.messages.map((m) => {
+    if (m.role === 'user') return { ...m, content: 'Poll order until ready.' }
+    return m.role === 'tool' ? { ...m, content: 'pending' } : m
+  }) }
+  for (const judge of [async () => null, async () => ({ verdict: 'keep' }), async () => { throw new Error('offline') }]) {
+    const { last } = await chatTurn([readFiles('order'), readFiles('unrelated')], { input, judge })
+    assert.equal(last.choices[0].message.tool_calls[0].function.arguments, '{"path":"order"}')
+    assert.equal(last.usage.venice_web.repeat_redirected, undefined)
+  }
+})
 
 test('usage reports compaction even on a discarded attempt and counts only the kept prompt', async () => {
   const compact = { type: 'response.output_item.done', item: { type: 'veniceai:compaction', summary: 'sample' } }

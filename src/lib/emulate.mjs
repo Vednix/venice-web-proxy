@@ -13,7 +13,8 @@
  *     convert deltas into OpenAI streaming chunks.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { MODELS, upstreamId } from './models.mjs'
+import { MODELS, routeFor, upstreamId } from './models.mjs'
+import { repeatedResults, REUSE_RESULTS, REVIEW_REPEAT } from './repeated-results.mjs'
 import { readLenient } from './lenient-json.mjs'
 import { repairJsonControlChars } from './sanitize.mjs'
 
@@ -462,7 +463,7 @@ const tail = (text, max) => (text.length > max ? `…${text.slice(-max)}` : text
  * The newest user message is the request; the newest tool outputs are the
  * evidence.
  */
-export function buildJudgeRequest(body, message, model) {
+export function buildJudgeRequest(body, message, model, original) {
   const messages = body.messages ?? []
   // a user message that only carries a tool's images is not the request
   const request = messages[requestIndex(messages)] ?? [...messages].reverse().find((item) => item.role === 'user')
@@ -470,14 +471,33 @@ export function buildJudgeRequest(body, message, model) {
   const evidence = toolOutputs.length
     ? toolOutputs.map((item, index) => `[${index + 1}] ${tail(textOf(item.content), 1500)}`).join('\n\n')
     : '(none)'
-  const text = [
+  let text = [
     `USER REQUEST:\n${tail(textOf(request?.content).trim(), 3000) || '(none)'}`,
     `LATEST TOOL RESULTS (oldest first):\n${evidence}`,
     `AGENT REPLY (declared status: ${message.status ?? 'none'}):\n${tail((message.content ?? '').trim(), 3000) || '(empty)'}`,
   ].join('\n\n')
+  if (original) {
+    const calls = (reply) => reply.tool_calls?.map((call) => call.function)
+    const start = requestIndex(messages)
+    if (start < 0 || !textOf(request?.content).trim()) return null
+    const sources = new Map()
+    const recent = messages.slice(Math.max(start + 1, messages.length - 48))
+    for (const item of recent) {
+      for (const call of item.tool_calls ?? []) sources.set(call.id, call.function)
+    }
+    const results = recent.filter((item) => item.role === 'tool' && sources.has(item.tool_call_id))
+    text = JSON.stringify({
+      request: textOf(request?.content),
+      results: results.map((item) => ({ call: sources.get(item.tool_call_id), output: textOf(item.content) })),
+      original: calls(original),
+      proposed: calls(message) ?? message.content,
+    })
+    // A clipped poll or failure can reverse the verdict. Keep the first call.
+    if (!results.length || text.length > 12000) return null
+  }
   return {
     modelId: upstreamId(model),
-    systemPrompt: { instructions: JUDGE_PROMPT },
+    systemPrompt: { instructions: original ? REVIEW_REPEAT : JUDGE_PROMPT },
     messages: [
       {
         id: randomUUID(),
@@ -763,9 +783,9 @@ function safeJson(value) {
 /**
  * Builds the upstream request.
  *
- * @returns {{ request: object, toolNames: Set<string>, toolSchemas: Map<string, object>, emulatedTools: boolean, images: {mediaId: string, mimeType: string, data: Buffer}[], files: {mediaId: string, mimeType: string, data: Buffer, filename: string}[], media: object[] }}
+ * @returns {{ request: object, repeated: Set<string>|null, toolNames: Set<string>, toolSchemas: Map<string, object>, emulatedTools: boolean, images: {mediaId: string, mimeType: string, data: Buffer}[], files: {mediaId: string, mimeType: string, data: Buffer, filename: string}[], media: object[] }}
  */
-export function toVeniceRequest(body, { reasoning, refused = new Set() } = {}) {
+export function toVeniceRequest(body, { reasoning, refused = new Set(), route = routeFor(body.model) } = {}) {
   if (!MODELS[body.model]) {
     throw new Error(`unknown model: ${body.model}. Known: ${Object.keys(MODELS).join(', ')}`)
   }
@@ -905,6 +925,8 @@ export function toVeniceRequest(body, { reasoning, refused = new Set() } = {}) {
   let choice = body.tool_choice ?? 'auto'
   if (typeof choice === 'object') choice = choice.function?.name ?? 'auto'
 
+  const mode = reasoningMode(body, { force: reasoning })
+  let repeated = null
   if (tools.length) {
     instructions.push(
       `${TOOL_PROMPT}\nTool choice: ${JSON.stringify(choice)}.\nAvailable tools:\n${JSON.stringify(tools.map((tool) => tool.function))}`,
@@ -912,7 +934,20 @@ export function toVeniceRequest(body, { reasoning, refused = new Set() } = {}) {
     const last = messages[messages.length - 1]
     const lastText = last?.content?.find((part) => part.type === 'output_text')?.text
     const afterToolResult = typeof lastText === 'string' && lastText.startsWith('{"tool_result"')
-    const reminder = last?.role === 'user' && afterToolResult ? REMINDER_AFTER_TOOL : REMINDER_FIRST_TURN
+    let reminder = last?.role === 'user' && afterToolResult ? REMINDER_AFTER_TOOL : REMINDER_FIRST_TURN
+    if (route === 'agent' && body.model === 'deepseek-v4-1-flash-uncensored' && last?.role === 'user' && afterToolResult) {
+      if (choice === 'auto') repeated = repeatedResults(body.messages, textOf)
+      if (repeated) {
+        // Restore the task near the decision point in a long tool run. Keep
+        // it whole or omit it: a cut instruction could reverse its meaning.
+        const task = body.messages[requestIndex(body.messages)]?.content
+        if (typeof task === 'string' && task.length <= 2000) reminder += ` Original user request: ${JSON.stringify(task)}.`
+        reminder += ` ${REUSE_RESULTS}`
+      }
+      if (mode.reasoningMode !== 'disabled') {
+        reminder += ' Write the JSON as ordinary response text. Never invoke native functions, even for matching names. Only the client executes entries in the JSON tool_calls array.'
+      }
+    }
     messages.push({
       id: randomUUID(),
       type: 'message',
@@ -936,8 +971,9 @@ export function toVeniceRequest(body, { reasoning, refused = new Set() } = {}) {
       messages: placed,
       tools: [],
       clientTools: [],
-      ...reasoningMode(body, { force: reasoning }),
+      ...mode,
     },
+    repeated,
     toolNames: names,
     toolSchemas: new Map(tools.map((tool) => [tool.function.name, tool.function.parameters ?? {}])),
     emulatedTools: tools.length > 0,

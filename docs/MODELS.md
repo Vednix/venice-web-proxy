@@ -23,7 +23,7 @@ Picked by what was measured through this proxy (2026-11-25/26; context limits me
 | --- | --- | --- | --- | --- | --- | --- |
 | Long coding sessions (best overall) | `deepseek-v4-1-flash-1214` (DeepSeek V4.1 Flash 1214) | 580k configured (inherited from 1017; 1214 read 640k whole in the marker test) | 131k | yes | yes | agent |
 | Long sessions, the largest context | `z-ai-glm-5-3-flash` (GLM 5.3 Flash) | ~640k | 131k | yes | yes | agent |
-| Default, fewest refusals | `deepseek-v4-1-flash-uncensored` | ~300k | 131k | yes | yes | agent |
+| Default, fewest refusals | `deepseek-v4-1-flash-uncensored` | [300k configured; 290k read without compaction in the marker test](#deepseek-uncensored-context-and-repeated-lookups) | 131k | yes | yes | agent |
 | Large context with `temperature` / `max_tokens` | `zai-org-glm-5.2` (GLM 5.2) | ~600k (640k read, 680k cut) | 131k | yes | no | classic |
 | DeepSeek 1214 / GLM 5.3 Flash with `temperature` / `max_tokens`, faster first token | `deepseek-v4-1-flash-1214-classic`, `z-ai-glm-5-3-flash-classic` | ~600k / ~640k | 131k | yes | yes | classic |
 | Medium sessions with images | `qwen-3-8-27b` (Qwen 3.8 27B) | ~140k | 65k | yes | yes | classic |
@@ -41,7 +41,17 @@ All 27 model ids take tool calls and documents (PDF, .md, office files). The thr
 
 **Which route a model uses.** Venice has two chat routes. The agent route (the web app's agentic chat) really runs only `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash-1214` and `z-ai-glm-5-3-flash`; asked for any other model it quietly answers with DeepSeek V4.1 Flash Uncensored. Every other model therefore goes through the classic route (the web app's ordinary chat), which serves the model you picked. The proxy logs a warning whenever Venice says it answered with a different model. `VENICE_WEB_CHAT_ROUTE=agent` or `classic` forces one route for all models. Measurements: [docs/PROTOCOL.md §2d](PROTOCOL.md).
 
-What that means for each model:
+### DeepSeek Uncensored: context and repeated lookups
+
+The **agent route advertises 300,000 tokens** to clients. Venice lists 524,288 for the underlying model. The proxy's OpenCode sync reserves up to 60,000 for output within that 300,000 window. A separate gateway may specify a different output allowance. Forcing the classic route sets the window to **35,000** (about 36,000 read in testing).
+
+In the [historical agent marker test](PROTOCOL.md#2d-two-chat-routes-agent-and-classic), the full prompt survived at ~290k without compaction. At ~300k Venice reported compaction but still read the prompt; from ~350k it saw only a summary. Those figures describe the test text. The corresponding Venice estimates were ~389k, ~402k and ~469k. Today's tool requests count the converted history, instructions and tool schemas at about 3.2 characters per token, plus message overhead and attachments. Do not compare the old marker counts directly to current `usage.prompt_tokens`.
+
+**When the agent keeps checking the same fact**, compact the conversation in the client and retain the facts already established and the remaining task. Repetition can start well below the window. There is no measured universal cutoff for reliable tool use. In one long session, repeated checks occurred at 155k–169k under the earlier counter, with no compaction recorded on the accepted responses. That observation alone cannot establish the cause.
+
+The proxy now flags repeated tool results, reminds the model of the task and gives it one chance to reconsider a batch of repeated calls before sending it to the client. An intentional repeat can still run. In `usage.venice_web`, compare `repeated_result`, `repeat_recheck` and `repeat_redirected` with `first_attempt_loop` (a native Venice call) and `compaction_detected` (a Venice summary event). These measure different events. See [how retries work](PROTOCOL.md#47-deciding-whether-a-turn-may-end).
+
+### What that means for each model
 
 - **Context.** Most classic models are configured around 40k tokens; `qwen-3-8-27b` is set to 140k, some TEE models to 20k or 12k, and GLM 5.2 to 600k (the marker survived at 640k but not 680k). Classic may drop the start of a long prompt or return 413. The agent route can **compact** internally without returning an error. Its configured windows are 300k for DeepSeek Uncensored, 580k for DeepSeek 1214 and 640k for GLM 5.3 Flash. The sync publishes these windows to OpenCode. The marker tests and configured windows are not guarantees for long tool sessions: tool schemas and converted history also consume context. The proxy logs compaction and reports it in `usage.venice_web.compaction_detected` for emulated tool requests. See [the context measurements and method](PROTOCOL.md#2d-two-chat-routes-agent-and-classic).
 - **Output.** The three agent models write up to 131072 tokens (DeepSeek Uncensored even past that on the agent route); the catalogue limit is what OpenCode gets, capped at a fifth of the context window.
