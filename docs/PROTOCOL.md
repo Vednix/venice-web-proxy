@@ -252,9 +252,9 @@ Measured on the classic route:
 
 | models | prompt read on the classic route |
 | --- | --- |
-| `zai-org-glm-5.2` | all of it (470k tokens) |
-| `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash` | ~550k / ~580k, far below the catalogue's 1M (see below) |
-| `qwen-3-8-27b` | ~150k (118k found, 177k not) |
+| `zai-org-glm-5.2` | all of it (470k tokens); 2026-12-20: 640k read, start dropped at 680k |
+| `deepseek-v4-1-flash`, `z-ai-glm-5-3-flash` | ~550k / ~580k, far below the catalogue's 1M (see below); 2026-12-20: 1017 refused past ~40k (413), `deepseek-v4-1-flash-1214` read 640k (680k cut), GLM 5.3 Flash 680k (720k cut) |
+| `qwen-3-8-27b` | ~150k (118k found, 177k not); 2026-12-20: 145k read, 150k cut, 147.5k once refused (413) |
 | 18 others (`qwen3-5-35b-a3b`: 38k found, 47k not) | ~40k |
 | `e2ee-qwen3-6-35b-a3b`, `e2ee-qwen-2-5-7b-p` | ~20k |
 | `e2ee-qwen3-vl-30b-a3b-p` | ~12k; above that HTTP 413 `userPromptTooLong` instead of truncation |

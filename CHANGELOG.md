@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **DeepSeek 1214 really runs on the agent route, and the limits are
+  measured again.** Venice's agent runs 1214 under the old id
+  `deepseek-v4-1-flash`; asked for as `deepseek-v4-1-flash-1214`, it answered
+  every time with DeepSeek Uncensored. The proxy now sends the agent id
+  there. Every model's context was measured again on 2026-12-20: on the
+  classic route DeepSeek 1214 reads ~640k tokens and GLM 5.3 Flash ~680k (the
+  ~40k refusal was 1017's), so the classic variants get 600k / 640k windows;
+  GLM 5.2 gets a 600k window (it lost the start past 640k), Qwen 3.8 27B 140k,
+  Aion 3.0 38k and Aion 3.0 Mini 32k. Run the OpenCode sync to pick them up.
+
 - **The Venice plan is shown, and Pro-only models are marked.** The doctor
   prints the account's plan (and when a renewal payment failed), `GET
   /health?check=venice` and `GET /v1/usage` carry it, and `/v1/usage` adds
