@@ -34,7 +34,7 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 /** Where the user fixes things: the Start menu on Windows, the `venice-web-proxy` menu command elsewhere. */
 export function menuHint(action, platform = process.platform, installDir = root) {
   if (platform === 'win32') return `open "Venice Web Proxy" in the Start menu and pick "${action}"`
-  return `run  venice-web-proxy  (or  sh ${path.join(installDir, 'install.sh')})  and pick "${action}"`
+  return `run  venice-web-proxy  (or  sh ${path.posix.join(installDir, 'install.sh')})  and pick "${action}"`
 }
 
 /**

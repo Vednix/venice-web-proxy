@@ -48,12 +48,18 @@ test('devToolsUrl reads DevToolsActivePort', () => {
 test('visibleUserAgent and profileInUse', () => {
   assert.equal(visibleUserAgent('Mozilla/5.0 (X11) HeadlessChrome/142.0.0.0 Safari/537.36'), 'Mozilla/5.0 (X11) Chrome/142.0.0.0 Safari/537.36')
   const dir = mkdtempSync(path.join(tmpdir(), 'venice-signin-'))
+  // A junction gives readlink the same host-PID suffix without requiring
+  // Windows Developer Mode or elevated symlink privileges.
+  const lock = path.join(dir, 'SingletonLock')
+  const makeLock = (pid) => process.platform === 'win32'
+    ? symlinkSync(path.join(dir, `host-${pid}`), lock, 'junction')
+    : symlinkSync(`host-${pid}`, lock)
   try {
     assert.equal(profileInUse(dir, 'linux'), false)
-    symlinkSync(`host-${process.pid}`, path.join(dir, 'SingletonLock'))
+    makeLock(process.pid)
     assert.equal(profileInUse(dir, 'linux'), true)
-    rmSync(path.join(dir, 'SingletonLock'))
-    symlinkSync('host-999999999', path.join(dir, 'SingletonLock'))
+    rmSync(lock)
+    makeLock(999999999)
     assert.equal(profileInUse(dir, 'linux'), false, 'a lock left by a dead process')
   } finally {
     rmSync(dir, { recursive: true, force: true })
