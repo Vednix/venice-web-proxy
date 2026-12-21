@@ -17,6 +17,7 @@ import {
   applyFallback,
   buildJudgeRequest,
   countTokens,
+  EMPTY_MARKER,
   promptTokens,
   inspectCalls,
   isEmptyAnswer,
@@ -505,7 +506,7 @@ async function askJudge(body, message, signal) {
  * upstream attempt (free on the web plan). `preferAnswer()` decides whether the
  * retry replaces the first answer, so a retry can never blank out a good reply.
  */
-async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
+async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPolicy = loopReasoning) {
   const id = `chatcmpl-${randomUUID().replaceAll('-', '')}`
   const created = Math.floor(Date.now() / 1000)
   const chunk = (delta, finish = null, extra = {}) => ({
@@ -554,8 +555,6 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
     const last = isToolOutputMessage(body.messages, lastIndex) ? { role: 'tool' } : body.messages?.[lastIndex]
     let judged = 0
     let formatRetries = 0
-    // set once Venice looped on native calls: those come with reasoning, so
-    // every later attempt of this turn goes without it (docs/PROTOCOL.md §4.7)
     let noReasoning = false
 
     // Up to two extra attempts while the reply is unhelpful. Every trigger is
@@ -584,7 +583,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
       log(`  ~ ${decision.reason}, retrying...`)
       try {
         // the retry resends the same image parts, so their bytes go along again
-        if (decision.disableReasoning && loopReasoning !== 'keep') noReasoning = true
+        if (decision.disableReasoning && (loopPolicy === 'off' || trace.tool_loops >= 2)) noReasoning = true
         const retryRequest = withRetryReminder(mapping.request, decision.reminder)
         if (noReasoning) retryRequest.reasoningMode = 'disabled'
         const retryResponse = await send(retryRequest, mapping, signal)
@@ -596,9 +595,9 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
         }
         // the retry's reasoning streams after the first attempt's: keep them apart
         if (state.reasoning || reasoningShown) yield chunk({ reasoning_content: '\n\n' })
-        // the last allowed retry runs to the end, so the turn always gets an answer
+        // Never let the final attempt run Venice's own tool loop unchecked.
         const retryState = yield* collectStream(retryResponse.body, mapping, chunk, {
-          stopServerLoop: formatRetries < 2,
+          stopServerLoop: true,
         })
         if (retryState.reasoning) reasoningShown = true
         const retryMessage = read(retryState.text, retryState)
@@ -616,7 +615,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
       } catch (error) {
         // A stopped loop has no usable answer. Hiding this error would turn a
         // failed request into a successful completion containing '(empty reply)'.
-        if (isEmptyAnswer(message) || message.problems?.length || message.brokenEnvelope) {
+        if (isEmptyAnswer(message) || message.status === 'continue' || message.problems?.length || message.brokenEnvelope) {
           if (error instanceof SignInError || error instanceof UpstreamUnavailableError) throw error
           throw new UpstreamUnavailableError('Venice chat retry failed before a usable response arrived', { status: 502, code: 'chat_retry_failed' })
         }
@@ -625,8 +624,20 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send) {
       }
     }
 
-    // Never forward a blank assistant turn: it is invisible in the client.
+    if (message.serverLoop) {
+      throw new UpstreamUnavailableError('Venice repeatedly attempted a native tool call. No client tool call was returned.', { status: 502, code: 'venice_tool_loop' })
+    }
+    if (message.problems?.length) {
+      throw new UpstreamUnavailableError('The model did not return a valid call to an available client tool.', { status: 502, code: 'invalid_tool_call' })
+    }
+    if (message.status === 'continue' && !message.tool_calls && !isEmptyAnswer(message)) {
+      throw new UpstreamUnavailableError('The model requested another step without a client tool call.', { status: 502, code: 'incomplete_tool_turn' })
+    }
+    const blank = isEmptyAnswer(message)
     applyFallback(message, state.text)
+    if (blank && message.content === EMPTY_MARKER) {
+      throw new UpstreamUnavailableError('Venice returned no usable answer after retries.', { status: 502, code: 'empty_reply' })
+    }
   }
 
   if (!state.terminal) throw new Error('the Venice stream ended before response.completed')
@@ -1089,7 +1100,7 @@ async function handleChat(req, res, chat) {
     return openaiError(res, upstream.status, `${apiBase} responded HTTP ${upstream.status}: ${text.slice(0, 400)}`, errorType(upstream.status), code)
   }
 
-  const chunks = openaiChunks(body, mapping, upstream.body, abort.signal, send)
+  const chunks = openaiChunks(body, mapping, upstream.body, abort.signal, send, chat?.loopPolicy)
 
   if (body.stream === false) {
     const message = { role: 'assistant', content: '' }
@@ -1163,7 +1174,7 @@ export function keyMatches(headers, expected) {
 }
 
 /**
- * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number} }} [options] the key clients must send
+ * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number, loopPolicy?: string} }} [options] the key clients must send
  *   (default: `VENICE_WEB_API_KEY` / `VENICE_WEB_API_KEY_FILE`); null = open
  */
 export function createServer({ apiKey = configApiKey, chat } = {}) {

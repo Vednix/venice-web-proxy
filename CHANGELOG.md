@@ -7,8 +7,11 @@
   (`attempts`, `tool_loops`, `first_attempt_loop`);
   `scripts/measure-tool-loops.mjs` measures how often Venice's own tool loop
   ("Tool not found") takes a turn per reasoning effort and number of tools.
-  `VENICE_WEB_LOOP_REASONING=keep` keeps the request's reasoning on the
-  attempt after such a loop instead of turning it off.
+  `VENICE_WEB_LOOP_REASONING=keep` (default) keeps reasoning on the first
+  retry and disables it after a second loop. `off` disables it immediately.
+- **Tool recovery.** Guard the last retry too. Report exhausted loops and
+  failed requests as errors instead of returning a successful empty answer.
+  Preserve structured text results and pair parallel results with tool names.
 
 - **DeepSeek 1214 really runs on the agent route, and the limits are
   measured again.** Venice's agent runs 1214 under the old id

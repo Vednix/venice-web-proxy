@@ -77,6 +77,21 @@ async function chatTurn(events, { stream = false, ...options } = {}) {
 const blocked = new UpstreamUnavailableError('Cloudflare challenge (HTTP 403)', { code: 'cloudflare_challenge' })
 const clientCall = message(0, '{"status":"continue","content":"","tool_calls":[{"name":"read","arguments":{}}]}')
 
+test('a progress message before an interrupted native step cannot be a successful stop', async () => {
+  const start = message(0, 'I will look up the color.').slice(0, -1)
+  const { last, raw } = await chatTurn([[...start, ...step(1)], blocked, blocked], { stream: true })
+  assert.equal(last.error.code, 'cloudflare_challenge')
+  assert.doesNotMatch(raw, /look up|"finish_reason":"stop"/)
+})
+
+test('an explicit continue without a call never turns into a successful stop', async () => {
+  const progress = message(0, '{"content":"Checking.","status":"continue","tool_calls":[]}')
+  const { last } = await chatTurn([progress, progress, progress])
+  assert.equal(last.error.code, 'incomplete_tool_turn')
+  const failed = await chatTurn([progress, blocked, blocked])
+  assert.equal(failed.last.error.code, 'cloudflare_challenge')
+})
+
 for (const stream of [true, false]) {
   test(`recover once from a challenge during a tool retry (stream=${stream})`, async () => {
     const { requests, last, raw } = await chatTurn([step(0), blocked, clientCall], { stream })
@@ -128,14 +143,14 @@ test('collectStream lets a reply without native steps through', async () => {
   assert.match(state.text, /status/)
 })
 
-test('collectStream reads a loop to the end when stopping is off (last retry)', async () => {
+test('collectStream reads a loop to the end when stopping is explicitly off', async () => {
   const events = [...step(0), ...step(1), ...step(2), ...step(3), ...step(4), ...message(5, 'gave up')]
   const state = await drain(collectStream(sse(events).body, mapping, chunk, { stopServerLoop: false }))
   assert.equal(state.serverLoop, false)
   assert.equal(state.text, 'gave up')
 })
 
-test('shouldRetry: a stopped Venice loop is retried with the native-call reminder and without reasoning', () => {
+test('shouldRetry: a stopped Venice loop requests a named reminder and signals the reasoning fallback', () => {
   assert.deepEqual(shouldRetry({ message: serverLoopMessage(), lastRole: 'tool' }), {
     retry: true,
     reason: 'venice tool loop',
@@ -173,4 +188,36 @@ test('preferAnswer: any real reply beats a stopped loop', () => {
   const answer = { content: 'Toplam 20', tool_calls: null, sawEnvelope: true }
   assert.equal(preferAnswer(answer, serverLoopMessage()), true)
   assert.equal(preferAnswer(serverLoopMessage(), answer), false)
+})
+
+for (const stream of [false, true]) {
+  test(`guard even the final attempt against a native loop (stream=${stream})`, async () => {
+    const lastAttempt = [...step(0), ...message(1, 'Tool not found')]
+    const { status, last, raw, requests } = await chatTurn([step(0), step(0), lastAttempt], { stream })
+    assert.equal(requests.length, 3)
+    assert.equal(status, stream ? 200 : 502)
+    assert.equal(last.error.code, 'venice_tool_loop')
+    assert.doesNotMatch(raw, /Tool not found|empty reply|"finish_reason":"stop"/)
+  })
+}
+
+test('keep reasoning for one recovery, then disable it; off disables immediately', async () => {
+  for (const loopPolicy of ['keep', 'off']) {
+    const { requests, last } = await chatTurn([step(0), step(0), clientCall], { loopPolicy })
+    assert.deepEqual(requests.map((r) => r.reasoningMode), ['enabled', loopPolicy === 'keep' ? 'enabled' : 'disabled', 'disabled'])
+    assert.equal(last.usage.venice_web.tool_loops, 2)
+    assert.equal(last.choices[0].finish_reason, 'tool_calls')
+    assert.equal(requests[2].messages.length, requests[0].messages.length + 1)
+    for (const r of requests) assert.deepEqual([...r.tools, ...r.clientTools], [])
+  }
+})
+
+test('exhausted empty and unknown tool replies are errors, not invented client calls', async () => {
+  for (const [calls, code] of [[[], 'empty_reply'], [[{ name: 'nonexistent', arguments: {} }], 'invalid_tool_call']]) {
+    const reply = message(0, JSON.stringify({ content: '', tool_calls: calls }))
+    const { last, status, requests } = await chatTurn([reply, reply, reply])
+    assert.equal(requests.length, 3)
+    assert.equal(status, 502)
+    assert.equal(last.error.code, code)
+  }
 })

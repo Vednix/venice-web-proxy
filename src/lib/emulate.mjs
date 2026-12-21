@@ -293,7 +293,7 @@ export const RESULT_REMINDER =
  * the way they were called was wrong.
  */
 export const NATIVE_CALL_REMINDER =
-  'your tools work. Do not use built-in function calling or any native tool-call syntax: the ONLY way to call a tool is the "tool_calls" array of your JSON reply. Ignore any earlier "Tool not found" message and call the tool you need now in tool_calls with "status":"continue".'
+  'Do not use built-in function calling or native tool syntax. Check the existing tool results first. If they suffice, answer with "status":"done" and "tool_calls":[]; otherwise request only the missing work in the "tool_calls" array of your JSON reply with "status":"continue".'
 
 /**
  * The client tool a native call meant, or null. The model writes the names its
@@ -363,8 +363,7 @@ export const EMPTY_MARKER = '(empty reply)'
  * @returns {{ retry: boolean, reason?: string, reminder?: string, judge?: boolean }}
  */
 export function shouldRetry({ message, lastRole, available = [] }) {
-  // native calls come with reasoning (1 step in 389 requests without it, 11-27%
-  // of first attempts with it), so the retry goes without reasoning
+  // The caller counts native loops and decides when to apply the fallback.
   if (message.serverLoop) {
     return { retry: true, reason: 'venice tool loop', reminder: nativeCallReminder(message.nativeTools, available), disableReasoning: true }
   }
