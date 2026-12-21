@@ -1,6 +1,6 @@
 # Models
 
-What each free web model really does through this proxy, measured 2026-11-25/26. The README has the short version.
+What each free web model really does through this proxy. The first measurements were on 2026-11-25/26; context was checked again across the 26 catalogue entries on 2026-12-20. The README has the short version.
 
 Only models the web catalogue marks as free (`usesCredits: false`) are exposed - picking a credit-billed model through this proxy would silently spend your API balance, so they are left out on purpose. Two exceptions, `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash-1214`: the catalogue flags them as billed, but the web model picker shows them to Pro accounts with no pay-per-use price (checked 2026-11-25). Keep an eye on your credit balance the first time you use them.
 
@@ -21,7 +21,7 @@ Picked by what was measured through this proxy (2026-11-25/26; context limits me
 
 | Use | Model | Context it really reads | Output | Reasoning | Images | Route |
 | --- | --- | --- | --- | --- | --- | --- |
-| Long coding sessions (best overall) | `deepseek-v4-1-flash-1214` (DeepSeek V4.1 Flash 1214) | ~580k (1017's compaction point; 1214 read 640k whole) | 131k | yes | yes | agent |
+| Long coding sessions (best overall) | `deepseek-v4-1-flash-1214` (DeepSeek V4.1 Flash 1214) | 580k configured (inherited from 1017; 1214 read 640k whole in the marker test) | 131k | yes | yes | agent |
 | Long sessions, the largest context | `z-ai-glm-5-3-flash` (GLM 5.3 Flash) | ~640k | 131k | yes | yes | agent |
 | Default, fewest refusals | `deepseek-v4-1-flash-uncensored` | ~300k | 131k | yes | yes | agent |
 | Large context with `temperature` / `max_tokens` | `zai-org-glm-5.2` (GLM 5.2) | ~600k (640k read, 680k cut) | 131k | yes | no | classic |
@@ -43,7 +43,7 @@ All 27 model ids take tool calls and documents (PDF, .md, office files). The thr
 
 What that means for each model:
 
-- **Context.** The classic route reads far less than the catalogue says: about 40k tokens for most models (about 150k for `qwen-3-8-27b`, 20k or 12k for some TEE models), and it drops the start of a longer prompt without saying so. The agent route does not truncate but **compacts**: past about 77% of the catalogue context (Venice counts characters / 3.2) it replaces the prompt with a ~5k-character summary, again without an error. Measured limits of the three agent models: `deepseek-v4-1-flash-uncensored` ~300k (catalogue 524k), `deepseek-v4-1-flash-1214` ~580k (1M), `z-ai-glm-5-3-flash` ~640k (1M). The sync gives OpenCode these real limits, so OpenCode compacts the conversation in time, and the proxy logs a warning if Venice compacts anyway. `zai-org-glm-5.2` reads its full context; for long coding sessions use it or one of the three agent models.
+- **Context.** Most classic models are configured around 40k tokens; `qwen-3-8-27b` is set to 140k, some TEE models to 20k or 12k, and GLM 5.2 to 600k (the marker survived at 640k but not 680k). Classic may drop the start of a long prompt or return 413. The agent route can **compact** internally without returning an error. Its configured windows are 300k for DeepSeek Uncensored, 580k for DeepSeek 1214 and 640k for GLM 5.3 Flash. The sync publishes these windows to OpenCode. The marker tests and configured windows are not guarantees for long tool sessions: tool schemas and converted history also consume context. The proxy logs compaction and reports it in `usage.venice_web.compaction_detected` for emulated tool requests. See [the context measurements and method](PROTOCOL.md#2d-two-chat-routes-agent-and-classic).
 - **Output.** The three agent models write up to 131072 tokens (DeepSeek Uncensored even past that on the agent route); the catalogue limit is what OpenCode gets, capped at a fifth of the context window.
 - **Images.** Only models that read a picture themselves are marked with `image` input: the three DeepSeek/GLM agent models, `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-vl-235b-a22b`, `venice-uncensored-1-2`, the three Gemma models and `e2ee-qwen3-vl-30b-a3b-p`. Venice answers an image sent to any other model with Qwen 3.5 35B instead.
 - **Documents.** Every model takes PDFs and the other document types. On the classic route the proxy sends the document's text (Venice extracts it from the PDF first).
