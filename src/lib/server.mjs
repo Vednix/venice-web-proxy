@@ -106,15 +106,15 @@ const TRANSIENT_RETRY_MS = 1500
 // retries. Only a failed send is replayed; never replay a partially read stream.
 function chatSender({ send = sendChat, retryMs = TRANSIENT_RETRY_MS } = {}) {
   let retried = false
-  return async (request, mapping, signal) => {
+  return async (request, mapping, signal, stage) => {
     try {
-      return await send(request, mapping, signal)
+      return await send(request, mapping, signal, stage)
     } catch (error) {
       if (retried || !(error instanceof UpstreamUnavailableError) || signal.aborted) throw error
       retried = true
       warn(`   ~ ${error.code}: ${error.message}; trying once more`)
       await pause(retryMs, undefined, { signal })
-      return send(request, mapping, signal)
+      return send(request, mapping, signal, `${stage}-transient-retry`)
     }
   }
 }
@@ -390,7 +390,7 @@ export async function* collectWithoutRefusedImages(body, mapping, upstreamBody, 
       mapping.refused = new Set([...(mapping.refused ?? []), newest])
       mapping.rebuild(mapping.refused)
       warn(`   ~ Venice refused the request (${error.message}); sending it again without the newest image (${mapping.refused.size} left out, ${mapping.images.length} image(s) sent)`)
-      const response = await send(mapping.request, mapping, signal)
+      const response = await send(mapping.request, mapping, signal, 'chat-image-retry')
       if (!response.ok) throw error
       current = response.body
     }
@@ -417,12 +417,12 @@ const SERVER_LOOP_STEPS = 0
  * the agent route's shape (retries append to it); the classic route gets it
  * converted, with images as data URLs and documents as their text.
  */
-function sendChat(request, mapping, signal) {
+function sendChat(request, mapping, signal, stage) {
   if (mapping.route === 'classic') {
     const classic = toClassicRequest(request, { images: mapping.images, documents: mapping.documents, sampling: mapping.sampling })
-    return upstreamChat(classic, CLASSIC_PATH, signal)
+    return upstreamChat(classic, CLASSIC_PATH, signal, [], stage)
   }
-  return upstreamChat(request, INFERENCE_PATH, signal, mapping.media)
+  return upstreamChat(request, INFERENCE_PATH, signal, mapping.media, stage)
 }
 
 /**
@@ -440,7 +440,7 @@ async function readDocuments(files, signal) {
     else binary.push(file)
   }
   if (!binary.length) return documents
-  const response = await upstreamChat(documentExtractionRequest(binary, DEFAULT_MODEL), INFERENCE_PATH, signal, binary)
+  const response = await upstreamChat(documentExtractionRequest(binary, DEFAULT_MODEL), INFERENCE_PATH, signal, binary, 'document-extraction')
   if (!response.ok) {
     const text = await response.text().catch(() => '')
     throw new Error(`could not read the attached document(s): HTTP ${response.status} ${text.slice(0, 200)}`)
@@ -479,7 +479,7 @@ async function askJudge(body, message, signal) {
   const route = routeFor(model, chatRoute)
   try {
     const request = { ...buildJudgeRequest(body, message, model), modelId: upstreamId(model, route) }
-    const response = await sendChat(request, { route, images: [], media: [] }, signal ? AbortSignal.any([signal, timeout]) : timeout)
+    const response = await sendChat(request, { route, images: [], media: [] }, signal ? AbortSignal.any([signal, timeout]) : timeout, 'chat-judge')
     if (!response.ok) {
       await response.body?.cancel()
       warn(`  ~ judge: HTTP ${response.status}, keeping the reply`)
@@ -589,7 +589,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, loopPoli
         if (decision.disableReasoning && (loopPolicy === 'off' || trace.tool_loops >= 2)) noReasoning = true
         const retryRequest = withRetryReminder(mapping.request, decision.reminder)
         if (noReasoning) retryRequest.reasoningMode = 'disabled'
-        const retryResponse = await send(retryRequest, mapping, signal)
+        const retryResponse = await send(retryRequest, mapping, signal, 'chat-tool-retry')
         if (!retryResponse.ok) {
           const { status } = retryResponse
           await retryResponse.body?.cancel().catch(() => {})
@@ -811,7 +811,7 @@ const usageKind = (label) => (label === 'image edit' ? 'edits' : 'images')
 async function imageRequest(label, body, files, requestedModel, signal) {
   let upstream
   try {
-    upstream = await upstreamChat(body, AGENT_IMAGE_PATH, signal, files)
+    upstream = await upstreamChat(body, AGENT_IMAGE_PATH, signal, files, 'agent-image')
   } catch (error) {
     // sign-out and passing failures are answered with their own status and code
     if (error instanceof SignInError || error instanceof UpstreamUnavailableError) throw error
@@ -885,7 +885,7 @@ function imageJson(raw) {
 async function studioRequest(body, signal, size = body) {
   let upstream
   try {
-    upstream = await upstreamChat(body, STUDIO_IMAGE_PATH, signal)
+    upstream = await upstreamChat(body, STUDIO_IMAGE_PATH, signal, [], 'studio-image')
   } catch (error) {
     // sign-out and passing failures are answered with their own status and code
     if (error instanceof SignInError || error instanceof UpstreamUnavailableError) throw error
@@ -1078,7 +1078,7 @@ async function handleChat(req, res, chat) {
 
   const names = [...mapping.toolNames]
   log(
-    `-> ${body.model} (${mapping.route}) • ${body.messages?.length ?? 0} msgs • ${names.length} tools${names.length ? ` [${names.join(',')}]` : ''}${mapping.images.length ? ` • ${mapping.images.length} image(s)` : ''}${mapping.files.length ? ` • ${mapping.files.length} file(s) [${mapping.files.map((file) => file.filename).join(',')}]` : ''} • stream=${body.stream !== false}`,
+    `-> ${body.model} (${mapping.route}) • ${body.messages?.length ?? 0} msgs • ${names.length} tools${names.length ? ` [${names.join(',')}]` : ''}${mapping.images.length ? ` • ${mapping.images.length} image(s)` : ''}${mapping.files.length ? ` • ${mapping.files.length} file(s)${logContent ? ` [${mapping.files.map((file) => file.filename).join(',')}]` : ''}` : ''} • stream=${body.stream !== false}`,
   )
 
   noteProOnly(body.model)
@@ -1090,7 +1090,7 @@ async function handleChat(req, res, chat) {
   let upstream
   try {
     if (mapping.route === 'classic' && mapping.files.length) mapping.documents = await readDocuments(mapping.files, abort.signal)
-    upstream = await send(mapping.request, mapping, abort.signal)
+    upstream = await send(mapping.request, mapping, abort.signal, 'chat-initial')
   } catch (error) {
     return upstreamError(res, error, 'chat request failed')
   }

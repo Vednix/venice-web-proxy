@@ -39,7 +39,9 @@ The proxy answers each kind of failure with its own status, and writes the cause
 | --- | --- | --- | --- |
 | `401` | `invalid_api_key` | the app sent no API key or the wrong one | copy `VENICE_WEB_API_KEY` into the app again |
 | `401` | `venice_signed_out` | Venice or Clerk no longer accept the stored login | sign in again (below) |
-| `503` | `cloudflare_challenge` | Cloudflare challenged one request; the proxy already tried once more | nothing if it is rare; if it keeps coming, see below |
+| `503` | `cloudflare_challenge` | An explicit Cloudflare challenge or an HTML 403 from upstream; see the log to distinguish them | if it keeps happening, save the timestamps and Ray IDs for Venice support |
+
+Each matching 403 records one `upstream_block` line with a UTC timestamp, the request stage, transport and `evidence=cf_mitigated_challenge` (explicit header) or `evidence=html_403` (HTML without that header; not proof of a challenge). `cf_ray` holds a validated Cloudflare Ray ID, or `-` when absent or invalid. The line is available in *Standard*, *Errors only* and *Full*. It never includes message text, the response body, URLs, cookies, or request headers.
 | `503` / `429` | `clerk_unavailable` / `clerk_rate_limited` | Clerk (Venice's sign-in service) failed or was busy | nothing; try again |
 
 Apps that put their own text on errors (OpenCodex: "The provider rejected the configured credentials" for any `401`) only show the first two as a credentials problem; before 2026-12-20 the proxy answered all four with `401`.

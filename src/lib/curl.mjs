@@ -90,10 +90,18 @@ export function curlTlsArgs() {
   return findCurl() ? tlsArgsFor(curlVersion) : []
 }
 
-/** A Cloudflare block or challenge page instead of an API answer. */
-export function isCloudflareBlock(status, headers) {
-  if (status !== 403) return false
-  return headers.get('cf-mitigated') === 'challenge' || !!headers.get('content-type')?.includes('text/html')
+/** Evidence for a challenge or an HTML refusal; never read or log its body. */
+export function cloudflareBlockDetails(status, headers) {
+  if (status !== 403) return null
+  const challenge = headers.get('cf-mitigated')?.toLowerCase() === 'challenge'
+  const html = headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() === 'text/html'
+  if (!challenge && !html) return null
+
+  const ray = headers.get('cf-ray')
+  return {
+    evidence: challenge ? 'cf_mitigated_challenge' : 'html_403',
+    rayId: /^[\da-f]{16,32}(?:-[a-z]{3})?$/i.test(ray ?? '') ? ray : null,
+  }
 }
 
 /** Header lines for `curl -H @file`. `Headers` rejects CR/LF, the replace is a second guard. */

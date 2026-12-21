@@ -46,8 +46,10 @@ const chunk = (delta) => ({ delta })
 // Exercise the HTTP handler without opening a socket or loading a session.
 async function chatTurn(events, { stream = false, ...options } = {}) {
   const requests = []
-  const send = async (request) => {
+  const stages = []
+  const send = async (request, _mapping, _signal, stage) => {
     requests.push(request)
+    stages.push(stage)
     const event = events[requests.length - 1]
     if (event instanceof Error) throw event
     if (typeof event === 'number') return new Response(null, { status: event })
@@ -71,7 +73,7 @@ async function chatTurn(events, { stream = false, ...options } = {}) {
   const frames = stream && status === 200
     ? raw.split('\n').filter((s) => s.startsWith('data: {')).map((s) => JSON.parse(s.slice(6)))
     : [JSON.parse(raw)]
-  return { status, requests, frames, last: frames.at(-1), raw }
+  return { status, requests, stages, frames, last: frames.at(-1), raw }
 }
 
 const blocked = new UpstreamUnavailableError('Cloudflare challenge (HTTP 403)', { code: 'cloudflare_challenge' })
@@ -103,8 +105,9 @@ test('an explicit continue without a call never turns into a successful stop', a
 
 for (const stream of [true, false]) {
   test(`recover once from a challenge during a tool retry (stream=${stream})`, async () => {
-    const { requests, last, raw } = await chatTurn([step(0), blocked, clientCall], { stream })
+    const { requests, stages, last, raw } = await chatTurn([step(0), blocked, clientCall], { stream })
     assert.equal(requests.length, 3)
+    assert.deepEqual(stages, ['chat-initial', 'chat-tool-retry', 'chat-tool-retry-transient-retry'])
     assert.deepEqual(requests[1], requests[2])
     assert.equal(last.choices[0].finish_reason, 'tool_calls')
     assert.doesNotMatch(raw, /empty reply/)

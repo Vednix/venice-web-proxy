@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { curlFetch, findCurl, headerLines, isCloudflareBlock, parseHead, tlsArgsFor, writeHeaderFile } from '../src/lib/curl.mjs'
+import { cloudflareBlockDetails, curlFetch, findCurl, headerLines, parseHead, tlsArgsFor, writeHeaderFile } from '../src/lib/curl.mjs'
 
 test('headerLines leaves the user agent to -A and disables Expect', () => {
   const lines = headerLines({ 'User-Agent': 'UA', Authorization: 'Bearer t', 'content-type': 'application/json' })
@@ -36,11 +36,20 @@ test('parseHead rejects something that is not HTTP', () => {
   assert.throws(() => parseHead(Buffer.from('garbage\r\n\r\n')), /unexpected response head/)
 })
 
-test('isCloudflareBlock spots the html block page and the challenge header only on 403', () => {
-  assert.equal(isCloudflareBlock(403, new Headers({ 'content-type': 'text/html; charset=UTF-8' })), true)
-  assert.equal(isCloudflareBlock(403, new Headers({ 'cf-mitigated': 'challenge' })), true)
-  assert.equal(isCloudflareBlock(403, new Headers({ 'content-type': 'application/json' })), false)
-  assert.equal(isCloudflareBlock(200, new Headers({ 'content-type': 'text/html' })), false)
+test('403 evidence distinguishes an explicit challenge from an HTML refusal', () => {
+  const headers = new Headers({ 'content-type': 'Text/HTML; charset=UTF-8', 'cf-ray': '0123456789abcdef-GRU' })
+  assert.deepEqual(cloudflareBlockDetails(403, headers), { evidence: 'html_403', rayId: '0123456789abcdef-GRU' })
+  headers.set('cf-mitigated', 'challenge')
+  assert.deepEqual(cloudflareBlockDetails(403, headers), { evidence: 'cf_mitigated_challenge', rayId: '0123456789abcdef-GRU' })
+  assert.equal(cloudflareBlockDetails(200, headers), null)
+  assert.equal(cloudflareBlockDetails(403, new Headers({ 'content-type': 'application/json' })), null)
+})
+
+test('403 evidence never copies arbitrary response header values', () => {
+  const headers = new Headers({ 'cf-mitigated': 'challenge', 'cf-ray': 'unexpected header text', 'set-cookie': 'test=fixture' })
+  assert.deepEqual(cloudflareBlockDetails(403, headers), { evidence: 'cf_mitigated_challenge', rayId: null })
+  headers.delete('cf-ray')
+  assert.deepEqual(cloudflareBlockDetails(403, headers), { evidence: 'cf_mitigated_challenge', rayId: null })
 })
 
 test('writeHeaderFile writes a private file and removes it', async () => {

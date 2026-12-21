@@ -20,7 +20,8 @@ import {
   tokenRefreshSkewMs,
   transport,
 } from './config.mjs'
-import { curlFetch, findCurl, isCloudflareBlock } from './curl.mjs'
+import { cloudflareBlockDetails, curlFetch, findCurl } from './curl.mjs'
+import { warn } from './log.mjs'
 import { jwtClaims, planFromClaims } from './plan.mjs'
 
 const INFERENCE_PATH = '/api/inference/chat/agents/ad-hoc'
@@ -120,7 +121,7 @@ export function transportFor(url) {
  * sent, so Cloudflare's `cf_clearance` (which is bound to the browser) cannot
  * invalidate the session.
  */
-export async function veneziaFetch(url, init = {}) {
+export async function veneziaFetch(url, init = {}, stage = 'upstream') {
   assertDestination(url)
   const session = await loadSession()
   const headers = new Headers(init.headers)
@@ -146,14 +147,16 @@ export async function veneziaFetch(url, init = {}) {
     }
   }
 
-  if (isCloudflareBlock(response.status, response.headers)) {
+  const block = cloudflareBlockDetails(response.status, response.headers)
+  if (block) {
+    // Use only a caller-supplied stage label, never the URL or raw headers.
+    warn(`   ~ upstream_block stage=${stage} transport=${client} status=${response.status} evidence=${block.evidence} cf_ray=${block.rayId ?? '-'}`)
     await response.body?.cancel()
-    const hint =
-      client === 'curl'
-        ? 'usually passes on its own; if it keeps coming back, run the doctor (and scripts/cf-probe.sh on Linux)'
-        : 'Node fetch is blocked on this route; install curl or set VENICE_WEB_TRANSPORT=curl'
+    const cause = block.evidence === 'cf_mitigated_challenge'
+      ? 'Venice returned a Cloudflare challenge'
+      : 'Venice returned an HTML refusal without a Cloudflare challenge header'
     // not a sign-out: the same cookie works again once Cloudflare lets the request through
-    throw new UpstreamUnavailableError(`Venice asked for a Cloudflare challenge (${client}, HTTP ${response.status}); ${hint}`, { code: 'cloudflare_challenge' })
+    throw new UpstreamUnavailableError(`${cause} (${client}, HTTP ${response.status})`, { code: 'cloudflare_challenge' })
   }
 
   return response
@@ -161,7 +164,7 @@ export async function veneziaFetch(url, init = {}) {
 
 /** Reads the active session id and account from Clerk. */
 async function ensureSessionIdentity(session) {
-  const response = await veneziaFetch(`${clerkBase}/v1/client${clerkVersion}`)
+  const response = await veneziaFetch(`${clerkBase}/v1/client${clerkVersion}`, {}, 'clerk-session')
   if (!response.ok) throw clerkError('Clerk rejected the stored session', response.status)
   const data = await response.json()
   const sessions = (data.response?.sessions ?? data.client?.sessions ?? []).filter((item) => item.status === 'active')
@@ -195,6 +198,7 @@ export async function mintToken({ force = false } = {}) {
             headers: { 'content-type': 'application/x-www-form-urlencoded' },
             body: 'organization_id=&tab_state=focused&force_origin=true',
           },
+          'clerk-token',
         )
         if (response.status === 401 && attempt === 0) {
           await ensureSessionIdentity(session)
@@ -227,7 +231,7 @@ async function attestationToken(headers) {
     method: 'POST',
     headers: { ...headers, 'content-type': 'application/json' },
     body: JSON.stringify({ env: {} }),
-  })
+  }, 'client-attestation')
   if (!response.ok) return null
   const data = await response.json().catch(() => null)
   if (!data?.token) return null
@@ -253,7 +257,7 @@ export async function multipartBody(form) {
  * form the web client sends with images: the JSON body in `request` and every
  * image in its own `media.<media_id>` field (docs/PROTOCOL.md §2b).
  */
-export async function upstreamChat(body, route = INFERENCE_PATH, signal, files = []) {
+export async function upstreamChat(body, route = INFERENCE_PATH, signal, files = [], stage = 'inference') {
   const session = await loadSession()
   const timeout = signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs)
 
@@ -285,7 +289,7 @@ export async function upstreamChat(body, route = INFERENCE_PATH, signal, files =
       headers,
       body: payload,
       signal: timeout,
-    })
+    }, stage)
     if (response.status === 401 && attempt === 0) {
       await response.body?.cancel()
       continue
@@ -316,7 +320,7 @@ export async function accountPlan() {
     const access = await mintToken({ force: attempt > 0 })
     const response = await veneziaFetch(`${apiBase}/api/user/session`, {
       headers: { authorization: `Bearer ${access}`, 'x-venice-middleface-version': middlefaceVersion },
-    })
+    }, 'account-plan')
     if (response.status === 401 && attempt === 0) {
       await response.body?.cancel()
       continue

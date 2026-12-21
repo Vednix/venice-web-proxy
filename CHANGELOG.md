@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Upstream 403 diagnostics.** Log explicit Cloudflare challenges separately
+  from HTML refusals, with the stage, transport and Cloudflare Ray ID where
+  available. The diagnostic does not log conversations or response bodies.
+
 - **Context estimates for tool requests.** Include tool schemas, converted
   messages and reminders in `usage.prompt_tokens`. Flag agent compaction in
   `usage.venice_web.compaction_detected`, including on discarded attempts.
