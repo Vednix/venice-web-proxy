@@ -114,7 +114,7 @@ export function resolveDimensions(info, { size, aspectRatio, resolution }) {
     const [width, height] = info.sizes[res][aspect]
     return { width, height, aspectRatio: aspect, resolution: res }
   }
-  if (resolution != null && resolution !== '') throw new ImageRequestError('resolution is only taken by models with fixed sizes (krea-2-turbo); use size or aspect_ratio')
+  if (resolution != null && resolution !== '') throw new ImageRequestError('resolution is only taken by models with fixed sizes; use size or aspect_ratio')
   const wanted = parseSize(size)
   if (wanted) {
     const rounded = fitStudioLimits(roundTo(wanted.width, divisor), roundTo(wanted.height, divisor), divisor)

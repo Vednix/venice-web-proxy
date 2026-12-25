@@ -26,7 +26,7 @@ test('studio catalogue: every model, generation and edit apart, one default each
 test('nsfw follows the catalogue (apiUncensored, 2026-11-26)', () => {
   const nsfw = (list) => list.filter((model) => model.nsfw).map((model) => model.id).sort()
   const catalog = imageModelCatalog('studio')
-  assert.deepEqual(nsfw(catalog.generation.data), ['chroma', 'krea-2-turbo', 'lustify-sdxl', 'lustify-v8', 'wai-illu'])
+  assert.deepEqual(nsfw(catalog.generation.data), ['chroma', 'lustify-sdxl', 'lustify-v8', 'wai-illu'])
   assert.deepEqual(nsfw(catalog.edit.data), ['qwen-edit-uncensored'])
 })
 
@@ -47,8 +47,8 @@ test('studio controls are only the ones the model takes', () => {
     if (!controls.cfg_scale) refused(() => parseStudioOptions({ cfg_scale: 4 }, id, info))
     if (!controls.resolution) refused(() => parseStudioOptions({ resolution: '1K' }, id, info))
   }
-  assert.deepEqual(byId['krea-2-turbo'].fixed, { steps: 8 })
-  assert.equal(byId['krea-2-turbo'].controls.sizes['2K']['16:9'], '2560x1440')
+  assert.deepEqual(byId['z-image-turbo'].fixed, { steps: 8 })
+  assert.equal(byId['krea-2-turbo'], undefined)
 })
 
 test('studio limits and defaults are the validation limits and defaults', () => {

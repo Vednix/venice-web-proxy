@@ -66,7 +66,7 @@ test('every setting reaches the request under the web app field names', () => {
 test('settings a model does not take are refused, not dropped', () => {
   assert.throws(() => parseStudioOptions({ negative_prompt: 'x' }, 'z-image-turbo', IMAGE_MODELS['z-image-turbo']), /does not take a negative prompt/)
   assert.throws(() => parseStudioOptions({ cfg_scale: 3 }, 'chroma', IMAGE_MODELS.chroma), /does not take cfg_scale/)
-  for (const id of ['z-image-turbo', 'chroma', 'krea-2-turbo']) assert.throws(() => parseStudioOptions({ steps: 4 }, id, IMAGE_MODELS[id]), /does not take steps/)
+  for (const id of ['z-image-turbo', 'chroma']) assert.throws(() => parseStudioOptions({ steps: 4 }, id, IMAGE_MODELS[id]), /does not take steps/)
   assert.throws(() => parseStudioOptions({ steps: 31 }, 'wai-illu', IMAGE_MODELS['wai-illu']), /from 1 to 30/)
   assert.throws(() => parseStudioOptions({ cfg_scale: 30 }, 'wai-illu', IMAGE_MODELS['wai-illu']), /from 0 to 10/)
   assert.throws(() => parseStudioOptions({ hide_watermark: 'maybe' }, 'chroma', IMAGE_MODELS.chroma), ImageRequestError)
@@ -98,7 +98,9 @@ test('dimensions: size rounded to the divisor, aspect ratio at about 1 MP', () =
 })
 
 test('fixed-size models: aspect ratio and resolution pick the size, a size picks the closest shape', () => {
-  const info = IMAGE_MODELS['krea-2-turbo']
+  // No free model takes fixed sizes any more (krea-2-turbo costs credits
+  // since the 2026-12-25 catalogue read); exercise the machinery directly.
+  const info = { divisor: 8, defaultResolution: '1K', sizes: { '1K': { '1:1': [1024, 1024], '16:9': [1352, 760] }, '2K': { '16:9': [2560, 1440] } } }
   assert.deepEqual(resolveDimensions(info, {}), { width: 1024, height: 1024, aspectRatio: '1:1', resolution: '1K' })
   assert.deepEqual(resolveDimensions(info, { aspectRatio: '16:9', resolution: '2k' }), { width: 2560, height: 1440, aspectRatio: '16:9', resolution: '2K' })
   assert.deepEqual(resolveDimensions(info, { size: '1792x1024' }), { width: 1352, height: 760, aspectRatio: '16:9', resolution: '1K' })
@@ -132,9 +134,10 @@ test('sizes above the route limits (1344 a side, 1.5 MP) are scaled down', () =>
 })
 
 test('fixed-size models: the picture size is reported, a size within the limits is sent', () => {
-  const options = parseStudioOptions({ aspect_ratio: '16:9', resolution: '2K' }, 'krea-2-turbo', IMAGE_MODELS['krea-2-turbo'])
+  const info = { promptLimit: 5000, steps: { default: 8, max: 8, fixed: true }, divisor: 8, defaultResolution: '1K', sizes: { '1K': { '16:9': [1352, 760] }, '2K': { '16:9': [2560, 1440] } } }
+  const options = parseStudioOptions({ aspect_ratio: '16:9', resolution: '2K' }, 'fixture-fixed', info)
   assert.deepEqual([options.width, options.height], [2560, 1440])
-  const request = studioImageRequest({ prompt: 'p', model: 'krea-2-turbo', options, seed: 1 })
+  const request = studioImageRequest({ prompt: 'p', model: 'fixture-fixed', options, seed: 1 })
   assert.equal(request.aspectRatio, '16:9')
   assert.equal(request.resolution, '2K')
   assert.ok(request.width <= 1344 && request.height <= 1344 && request.width * request.height <= 1_500_000)
@@ -164,7 +167,7 @@ test('prompt length follows the model limit (1500 for SD35, refused upstream pas
   const long = 'a'.repeat(1600)
   assert.throws(() => parseStudioOptions({ prompt: long }, 'stable-diffusion-3.5-rev2', IMAGE_MODELS['stable-diffusion-3.5-rev2']), /at most 1500 characters, got 1600/)
   assert.equal(parseStudioOptions({ prompt: long }, 'z-image-turbo', IMAGE_MODELS['z-image-turbo']).steps, 8)
-  assert.throws(() => parseStudioOptions({ prompt: 'a'.repeat(5001) }, 'krea-2-turbo', IMAGE_MODELS['krea-2-turbo']), /at most 5000/)
+  assert.throws(() => parseStudioOptions({ prompt: 'a'.repeat(7501) }, 'z-image-turbo', IMAGE_MODELS['z-image-turbo']), /at most 7500/)
 })
 
 test('every image model carries a prompt limit and the measured settings', () => {

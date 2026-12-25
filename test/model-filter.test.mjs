@@ -146,7 +146,7 @@ test('choose-models: answers on stdin write the settings file', async () => {
         child.on('exit', (code) => resolve({ code, output }))
         child.stdin.end(input)
       })
-    assert.equal((await run('2\n3\n1,8\n')).code, 0)
+    assert.equal((await run('2\n3\n1,7\n')).code, 0)
     assert.equal(readFileSync(path.join(dir, 'env'), 'utf8'), 'VENICE_WEB_MODELS=long\nVENICE_WEB_IMAGE_MODELS=z-image-turbo,firered-image-edit\n')
     assert.equal((await run('', '--text', 'all', '--images', 'all')).code, 0)
     assert.equal(readFileSync(path.join(dir, 'env'), 'utf8'), '', 'all is the default: no lines')

@@ -15,7 +15,6 @@ Use `models --operation generation` or `models --operation edit` to read the act
 | `z-image-turbo` | No | 7,500 | No | Fixed at 8 | — | Default for generation |
 | `chroma` | Yes | 7,500 | No | Fixed at 10 | — | Output observed at 1.5× each requested dimension |
 | `wai-illu` | Yes | 1,500 | Yes | 1–30, default 25 | 0–10, default 5 | Anime |
-| `krea-2-turbo` | Yes | 5,000 | No | Fixed at 8 | — | `1K` and `2K` size presets |
 | `stable-diffusion-3.5-rev2` | No | 1,500 | Yes | 1–30, default 25 | 0–20, default 3.5 | General generation with sampling controls |
 | `lustify-sdxl` | Yes | 1,500 | Yes | 1–50, default 20 | 0–10, default 5 | Adjustable sampling |
 | `lustify-v8` | Yes | 1,500 | Yes | 1–50, default 30 | 1.5–10, default 3.5 | Output observed at 1.5× each requested dimension |
@@ -27,7 +26,6 @@ The `nsfw` flag describes model capability as advertised by the catalog. For Stu
 | Seed | `--seed` | Integer from 0 to 999,999,999. Reuse the returned seed with the same model and settings for a repeat run. WAI and Lustify SDXL can still vary. |
 | Negative prompt | `--negative-prompt` | Up to 1,500 characters on the models marked Yes above. |
 | Size or aspect ratio | `--size` or `--aspect-ratio` | Choose one. Studio generally rounds dimensions and scales them to at most 1,344 pixels per side and 1.5 megapixels. Check the dimensions of the saved output. |
-| Krea resolution | `--resolution 1K` or `--resolution 2K` | Pair with `--aspect-ratio`. The model's preset determines the output size. |
 | Sampling | `--steps`, `--cfg-scale` | Omit both on fixed-step models. |
 | Style and watermark | `--style-preset`, `--watermark hide` or `--watermark show` | Use a Venice Studio preset name, such as `Cinematic`. The default hides the Venice watermark. |
 | Format and metadata | `--output-format png` or `webp`, `--embed-exif` | Defaults to PNG with EXIF off. |

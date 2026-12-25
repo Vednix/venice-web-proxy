@@ -14,6 +14,14 @@
  * marked "to be discontinued soon". The free image and edit models are
  * unchanged.
  *
+ * Catalogue read again 2026-12-25 (signed-in web session): Nemotron 3 Ultra
+ * is gone entirely (alias to Lightning 30B below); `krea-2-turbo` now costs
+ * credits and is out of `IMAGE_MODELS`; `e2ee-qwen3-8-27b` is back in the
+ * catalogue (262144 context, proOnly) but stays an alias to `qwen-3-8-27b`
+ * until it is retested (it answered HTTP 500 in November and is disabled in
+ * the picker on a free account). The other free text models kept their
+ * catalogue context, output, vision and reasoning flags.
+ *
  * `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash` (1017) are Pro-only and, like
  * every model here, `usesCredits: false` in `GET /api/app/models` (read live
  * from a Pro session on 2026-11-25; an earlier read had them `true`). Both
@@ -112,7 +120,6 @@ export const MODELS = {
   'olafangensan-glm-4.7-flash-heretic': { name: 'GLM 4.7 Flash Heretic (web)', context: 200000, window: 40000, output: 24000, reasoning: true, vision: false },
   'qwen3-coder-480b-a35b-instruct-turbo': { name: 'Qwen 3 Coder 480B Turbo (web)', context: 256000, window: 40000, output: 65536, reasoning: false, vision: false },
   'qwen3-vl-235b-a22b': { name: 'Qwen3 VL 235B (web)', context: 128000, window: 40000, output: 16384, reasoning: false, vision: true },
-  'nvidia-nemotron-3-ultra-550b-a55b': { name: 'NVIDIA Nemotron 3 Ultra (web)', context: 256000, window: 40000, output: 32768, reasoning: true, vision: false },
   'nvidia-nemotron-3-5-lightning-30b-a3b': { name: 'NVIDIA Nemotron 3.5 Lightning 30B (web)', context: 262144, window: 40000, output: 32768, reasoning: true, vision: false },
   'venice-uncensored-1-2': { name: 'Venice Uncensored 1.2 (web)', context: 128000, window: 40000, output: 8192, reasoning: false, vision: true },
   'venice-uncensored-role-play': { name: 'Venice Role Play Uncensored (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: false },
@@ -176,7 +183,6 @@ export const PRO_ONLY_MODELS = new Set([
   'e2ee-qwen3-vl-30b-a3b-p',
   'chroma',
   'wai-illu',
-  'krea-2-turbo',
   'stable-diffusion-3.5-rev2',
   'lustify-sdxl',
   'lustify-v8',
@@ -201,9 +207,13 @@ export const MODEL_ALIASES = {
   'deepseek-v4-1-flash': 'deepseek-v4-1-flash-1214',
   'deepseek-v4-1-flash-classic': 'deepseek-v4-1-flash-1214-classic',
   'nvidia-nemotron-3-nano-30b-a3b': 'nvidia-nemotron-3-5-lightning-30b-a3b',
+  // Nemotron 3 Ultra was gone from the catalogue by 2026-12-25
+  'nvidia-nemotron-3-ultra-550b-a55b': 'nvidia-nemotron-3-5-lightning-30b-a3b',
   'gemma4-uncensored': 'e2ee-gemma-4-26b-a4b-uncensored-p',
   // answered HTTP 500 on the classic route every time (2026-11-25, 6 tries) and
-  // was DeepSeek on the agent route; the same model without TEE works
+  // was DeepSeek on the agent route; the same model without TEE works. It is
+  // back in the catalogue (2026-12-25) but untested since: keep the alias
+  // until a Pro session can retest it.
   'e2ee-qwen3-8-27b': 'qwen-3-8-27b',
 }
 
@@ -324,17 +334,6 @@ export function staleConfigHint(requested, promptTokens, route) {
  * `divisor` (width and height are multiples of it), and for models that only
  * take fixed sizes, `sizes[resolution][aspect]`.
  */
-const KREA_SIZES = {
-  '1K': {
-    '1:1': [1024, 1024], '5:4': [1120, 896], '4:3': [1152, 864], '3:2': [1248, 832], '16:9': [1352, 760], '21:9': [1552, 664],
-    '4:5': [896, 1120], '3:4': [864, 1152], '2:3': [832, 1248], '9:16': [760, 1352], '9:21': [664, 1552],
-  },
-  '2K': {
-    '1:1': [2048, 2048], '5:4': [2240, 1792], '4:3': [2240, 1680], '3:2': [2352, 1568], '16:9': [2560, 1440], '21:9': [2688, 1152],
-    '4:5': [1792, 2240], '3:4': [1680, 2240], '2:3': [1568, 2352], '9:16': [1440, 2560], '9:21': [1152, 2688],
-  },
-}
-
 /**
  * `nsfw`: the catalogue serves the model uncensored (`apiUncensored`, and for
  * generation also `trainedOnAdultContent`; read 2026-11-26). On the Studio
@@ -346,7 +345,6 @@ export const IMAGE_MODELS = {
   'z-image-turbo': { name: 'Z-Image Turbo', nsfw: false, agent: true, promptLimit: 7500, steps: { default: 8, max: 8, fixed: true }, negativePrompt: false, divisor: 8 },
   chroma: { name: 'Chroma', nsfw: true, agent: true, promptLimit: 7500, steps: { default: 10, max: 10, fixed: true }, negativePrompt: false, divisor: 8 },
   'wai-illu': { name: 'Anime (WAI)', nsfw: true, agent: true, promptLimit: 1500, steps: { default: 25, max: 30 }, cfg: { default: 5, min: 0, max: 10 }, negativePrompt: true, divisor: 16 },
-  'krea-2-turbo': { name: 'Krea 2 Turbo', nsfw: true, agent: false, promptLimit: 5000, steps: { default: 8, max: 8, fixed: true }, negativePrompt: false, divisor: 8, sizes: KREA_SIZES, defaultResolution: '1K' },
   'stable-diffusion-3.5-rev2': { name: 'Venice SD35', nsfw: false, agent: false, promptLimit: 1500, steps: { default: 25, max: 30 }, cfg: { default: 3.5, min: 0, max: 20 }, negativePrompt: true, divisor: 16 },
   'lustify-sdxl': { name: 'Lustify SDXL', nsfw: true, agent: false, promptLimit: 1500, steps: { default: 20, max: 50 }, cfg: { default: 5, min: 0, max: 10 }, negativePrompt: true, divisor: 8 },
   'lustify-v8': { name: 'Lustify v8', nsfw: true, agent: false, promptLimit: 1500, steps: { default: 30, max: 50 }, cfg: { default: 3.5, min: 1.5, max: 10 }, negativePrompt: true, divisor: 8 },

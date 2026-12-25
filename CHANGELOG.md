@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Catalogue checked again 2026-12-25.** Nemotron 3 Ultra is gone from
+  Venice's catalogue (the old id now answers with Nemotron 3.5 Lightning via
+  alias), and `krea-2-turbo` now costs credits, so it leaves the free image
+  models. `e2ee-qwen3-8-27b` is back in the catalogue but stays an alias to
+  `qwen-3-8-27b` until it is retested.
+
 - **Upstream 403 diagnostics.** Log explicit Cloudflare challenges separately
   from HTML refusals, with the stage, transport and Cloudflare Ray ID where
   available. The diagnostic does not log conversations or response bodies.
