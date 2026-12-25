@@ -14,9 +14,12 @@
  *                             { remaining, resetAt (ms) } }, the same object
  *                             `GET /api/inference/rate-limits` answers
  *
- * Seen on a Pro account whose renewal failed, 2026-12-20. What a free account
- * carries in `userType` is not measured yet, so anything but a known paid type
- * counts as not Pro only when it is a known free type, and as unknown otherwise.
+ * Seen on a Pro account whose renewal failed, 2026-12-20. On a free account
+ * (2026-12-25) the web picker disabled every Pro-only model and refused a
+ * credit-billed one for lack of credits, which is the behaviour this reading
+ * drives; the exact `userType` spelling a free account carries has not been
+ * read from its claims, so anything but a known paid type counts as not Pro
+ * only when it is a known free type, and as unknown otherwise.
  */
 
 const PAID_TYPES = new Set(['pro', 'max', 'pro_plus', 'premium'])

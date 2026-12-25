@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
-import { collectStream, createServer } from '../src/lib/server.mjs'
+import { collectStream, createServer, PLAN_FREE_REFRESH_MS, planRefreshDelayMs } from '../src/lib/server.mjs'
 import { UpstreamUnavailableError } from '../src/lib/venice.mjs'
 import { NATIVE_CALL_REMINDER, clientToolFor, nativeCallReminder, preferAnswer, serverLoopMessage, shouldRetry } from '../src/lib/emulate.mjs'
 
@@ -44,7 +44,7 @@ const mapping = { emulatedTools: true, request: { modelId: 'm' } }
 const chunk = (delta) => ({ delta })
 
 // Exercise the HTTP handler without opening a socket or loading a session.
-async function chatTurn(events, { stream = false, input = {}, ...options } = {}) {
+async function chatTurn(events, { stream = false, input = {}, plan, ...options } = {}) {
   const requests = []
   const stages = []
   const send = async (request, _mapping, _signal, stage) => {
@@ -55,7 +55,7 @@ async function chatTurn(events, { stream = false, input = {}, ...options } = {})
     if (typeof event === 'number') return new Response(null, { status: event })
     return { ok: true, body: sse(event).body }
   }
-  const handler = createServer({ apiKey: null, chat: { send, retryMs: 0, judge: async () => null, ...options } })
+  const handler = createServer({ apiKey: null, chat: { send, retryMs: 0, judge: async () => null, ...options }, plan: plan ?? { pro: true, plan: 'pro' } })
   const body = {
     model: 'deepseek-v4-1-flash', reasoning_effort: 'high', stream,
     tools: [{ type: 'function', function: { name: 'read', parameters: { type: 'object' } } }],
@@ -121,6 +121,49 @@ test('a new or mixed batch passes through, and a deliberate poll is reconsidered
     assert.equal(last.choices[0].message.tool_calls.length, 1)
     assert.equal(last.choices[0].message.tool_calls[0].function.arguments, '{"path":"order"}')
   }
+})
+
+test('plan gate: a free account refuses Pro-only chat models before any upstream send', async () => {
+  const free = { pro: false, plan: 'free' }
+  const refused = await chatTurn([clientCall], { input: { model: 'qwen-3-8-27b' }, plan: free })
+  assert.equal(refused.status, 403)
+  assert.equal(refused.requests.length, 0)
+  assert.equal(refused.last.error.code, 'pro_only_model')
+  const alsoRefused = await chatTurn([clientCall], { input: { model: 'deepseek-v4-1-flash-1214' }, plan: free })
+  assert.equal(alsoRefused.status, 403)
+  assert.equal(alsoRefused.requests.length, 0)
+  const allowed = await chatTurn([clientCall], { input: { model: 'deepseek-v4-1-flash-uncensored' }, plan: free })
+  assert.equal(allowed.requests.length, 1)
+  assert.equal(allowed.last.choices[0].finish_reason, 'tool_calls')
+  // an unknown or unread plan hides and refuses nothing (1214: Pro-only on the agent route)
+  for (const plan of [{ pro: null, plan: null }, { error: 'upstream_error' }]) {
+    const v = await chatTurn([clientCall], { input: { model: 'deepseek-v4-1-flash-1214' }, plan })
+    assert.equal(v.requests.length, 1)
+  }
+})
+
+test('planRefreshDelayMs: a paid period waits for its end; free, grace and unknown recheck in five minutes', () => {
+  const now = Date.parse('2026-12-25T12:00:00Z')
+  const pro = (extra = {}) => ({ pro: true, plan: 'pro', subscription: { expires_at: '2026-12-26T12:00:00Z', expired: false, payment_failed: false, payment_failed_at: null }, ...extra })
+  assert.equal(planRefreshDelayMs(pro(), now), 24 * 60 * 60 * 1000)
+  assert.equal(planRefreshDelayMs(pro({ subscription: { expires_at: '2026-12-26T12:00:00Z', expired: false, payment_failed: true, payment_failed_at: '2026-12-24T00:00:00.000Z' } }), now), PLAN_FREE_REFRESH_MS)
+  assert.equal(planRefreshDelayMs(pro({ subscription: { expires_at: '2026-12-24T12:00:00Z', expired: true, payment_failed: true, payment_failed_at: '2026-12-24T00:00:00.000Z' } }), now), PLAN_FREE_REFRESH_MS)
+  assert.equal(planRefreshDelayMs({ pro: false, plan: 'free' }, now), PLAN_FREE_REFRESH_MS)
+  assert.equal(planRefreshDelayMs({ pro: null, plan: null }, now), PLAN_FREE_REFRESH_MS)
+  assert.equal(planRefreshDelayMs({ error: 'upstream_error' }, now), PLAN_FREE_REFRESH_MS)
+  assert.equal(planRefreshDelayMs({ pro: true, plan: 'pro', subscription: null }, now), PLAN_FREE_REFRESH_MS)
+})
+
+test('plan gate: a free account refuses Pro-only image generation before upstream', async () => {
+  const handler = createServer({ apiKey: null, plan: { pro: false, plan: 'free' } })
+  const body = JSON.stringify({ prompt: 'a red cube', model: 'chroma' })
+  const req = Object.assign(Readable.from([Buffer.from(body)]), {
+    url: '/v1/images/generations', method: 'POST', headers: { host: 'localhost', 'content-type': 'application/json' },
+  })
+  let status, raw = ''
+  await handler(req, { writeHead(c) { status = c }, write(d) { raw += d }, end(d = '') { raw += d } })
+  assert.equal(status, 403)
+  assert.equal(JSON.parse(raw).error.code, 'pro_only_model')
 })
 
 test('a recheck shares the retry budget with native recovery', async () => {

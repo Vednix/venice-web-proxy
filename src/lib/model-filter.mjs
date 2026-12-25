@@ -9,10 +9,12 @@
  *   id,id,...         these models; `long` may be one of the items
  *
  * Only the lists change (`/v1/models`, `/v1/images/models`, the OpenCode
- * provider): a request naming a hidden model is still served, so an app that
- * remembers one keeps working. Pure.
+ * provider): a request naming a selection-hidden model is still served, so an
+ * app that remembers one keeps working. The Venice plan is separate: on a
+ * free account the proxy also hides Pro-only models and refuses requests for
+ * them (server.mjs `proOnlyGate`); an unknown plan hides nothing. Pure.
  */
-import { EDIT_MODELS, IMAGE_MODELS, MODELS, MODEL_ALIASES, routeFor, windowFor } from './models.mjs'
+import { EDIT_MODELS, IMAGE_MODELS, MODELS, MODEL_ALIASES, proOnly, routeFor, windowFor } from './models.mjs'
 
 /** A model "reads a long prompt" when it really reads this many tokens or more. */
 export const LONG_CONTEXT_TOKENS = 100_000
@@ -61,6 +63,23 @@ export function visibleTextModels(env = process.env, chatRoute = 'auto') {
 export function visibleImageModels(env = process.env) {
   const all = imageModelIds()
   return parseSelection(env.VENICE_WEB_IMAGE_MODELS, all).ids ?? all
+}
+
+/** `ids` without the ones that need a Pro Venice account. */
+export function excludeProOnly(ids) {
+  return ids.filter((id) => !proOnly(id))
+}
+
+/** The text model ids to list for `plan` (`{ pro }` from plan.mjs; null/unknown lists all). */
+export function planVisibleTextModels(env = process.env, chatRoute = 'auto', plan = null) {
+  const ids = visibleTextModels(env, chatRoute)
+  return plan?.pro === false ? excludeProOnly(ids) : ids
+}
+
+/** The image model ids to list for `plan`. */
+export function planVisibleImageModels(env = process.env, plan = null) {
+  const ids = visibleImageModels(env)
+  return plan?.pro === false ? excludeProOnly(ids) : ids
 }
 
 /**

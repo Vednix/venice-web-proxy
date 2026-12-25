@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The model lists follow the account plan.** The proxy re-reads the Venice
+  plan at the paid period's end (one read per period), or every five minutes
+  while the account is free, in its payment-failure grace period or unknown,
+  in the background and on demand. On a free account `/v1/models` and
+  `/v1/images/models` hide the Pro-only models, chat and picture requests for
+  one answer `403 pro_only_model` before upstream, and a local sync hides
+  them too; paying for Pro or letting it lapse flips the lists at the next
+  check. An unreadable plan hides and refuses nothing.
+
 - **Catalogue checked again 2026-12-25.** Nemotron 3 Ultra is gone from
   Venice's catalogue (the old id now answers with Nemotron 3.5 Lightning via
   alias), and `krea-2-turbo` now costs credits, so it leaves the free image

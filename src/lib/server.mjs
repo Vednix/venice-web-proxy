@@ -54,7 +54,7 @@ import {
 } from './classic.mjs'
 import { debugRaw, excerpt, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
-import { visibleImageModels, visibleTextModels } from './model-filter.mjs'
+import { planVisibleImageModels, planVisibleTextModels } from './model-filter.mjs'
 import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, UpstreamUnavailableError, accountPlan, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat, upstreamFailure } from './venice.mjs'
 import {
   ImageRequestError,
@@ -189,8 +189,8 @@ async function readJson(req) {
  * know them ignore them. `context_length` is what the model really reads on
  * its route, not the catalogue's figure (docs/MODELS.md).
  */
-export function modelList(env = process.env) {
-  const visible = new Set(visibleTextModels(env, chatRoute))
+export function modelList(env = process.env, plan = null) {
+  const visible = new Set(planVisibleTextModels(env, chatRoute, plan))
   return {
     object: 'list',
     data: Object.entries(MODELS)
@@ -758,40 +758,86 @@ function trackUsage(change) {
 
 export const currentUsageReport = () => usageReport(usageState, { now: Date.now(), resetMinutes, limits: usageLimits })
 
-/** How long a read of the account's plan is reused. */
-const PLAN_TTL_MS = 10 * 60 * 1000
-let planCache = null
+/**
+ * How often the account's plan is re-read when there is no known future
+ * moment to wait for: a free account (so paying for Pro shows up within
+ * minutes), a Pro account in its payment-failure grace period, and an
+ * unknown plan. A paid period with a known end is re-read at that end
+ * instead (see `planRefreshDelayMs`), so a healthy Pro account costs one
+ * plan read per period, not one every few minutes.
+ */
+export const PLAN_FREE_REFRESH_MS = 5 * 60 * 1000
 
 /**
- * The account's Venice plan (`accountPlan()`), read at most every
- * `PLAN_TTL_MS` unless `force`; with `checked_at`. A failed read answers
- * `{ error, detail }` and is not kept.
+ * Milliseconds until this plan should be re-read (`now` is epoch ms; the
+ * subscription end is an absolute UTC instant from the claims). A current
+ * paid period with a future end and no failed renewal waits until that end;
+ * everything else rechecks after `PLAN_FREE_REFRESH_MS`.
+ */
+export function planRefreshDelayMs(plan, now = Date.now()) {
+  const expires = Date.parse(plan?.subscription?.expires_at ?? '')
+  if (plan?.pro === true && !plan.subscription?.payment_failed && Number.isFinite(expires)) {
+    const delay = expires - now
+    if (delay > 0) return delay
+  }
+  return PLAN_FREE_REFRESH_MS
+}
+
+let planCache = null
+let planFlight = null
+
+/**
+ * The account's Venice plan (`accountPlan()`), reused until its next due
+ * check (`planRefreshDelayMs`) unless `force`; concurrent reads share one
+ * upstream call. With `checked_at`. A failed read answers
+ * `{ error, detail }` and is not kept (callers then treat the plan as
+ * unknown and list and serve every model).
  */
 export async function currentPlan({ force = false } = {}) {
-  if (!force && planCache && Date.now() - planCache.at < PLAN_TTL_MS) return planCache.value
-  try {
-    const value = { ...(await accountPlan()), checked_at: new Date().toISOString() }
-    if (planCache?.value?.plan && value.plan !== planCache.value.plan) warn(`   ~ the Venice plan changed: ${planCache.value.plan} -> ${value.plan}`)
-    planCache = { at: Date.now(), value }
-    return value
-  } catch (error) {
-    return { error: upstreamFailure(error).code, detail: error.message }
-  }
+  if (!force && planCache && Date.now() < planCache.nextCheckAt) return planCache.value
+  if (planFlight) return planFlight
+  planFlight = (async () => {
+    try {
+      const value = { ...(await accountPlan()), checked_at: new Date().toISOString() }
+      if (planCache?.value?.plan && value.plan !== planCache.value.plan) warn(`   ~ the Venice plan changed: ${planCache.value.plan} -> ${value.plan}`)
+      const at = Date.now()
+      planCache = { at, value, nextCheckAt: at + planRefreshDelayMs(value, at) }
+      return value
+    } catch (error) {
+      return { error: upstreamFailure(error).code, detail: error.message }
+    } finally {
+      planFlight = null
+    }
+  })()
+  return planFlight
+}
+
+/** The plan reader `createServer` uses (an injected stub in tests wins). */
+function resolvePlan(option) {
+  if (typeof option === 'function') return option
+  if (option && typeof option === 'object') return async () => option
+  return currentPlan
 }
 
 /** `GET /v1/usage`: this proxy's picture counts, plus the account's plan and Venice's own remaining limits. */
-async function usageWithPlan() {
+async function usageWithPlan(planNow = currentPlan) {
   const report = currentUsageReport()
-  const plan = await currentPlan()
+  const plan = await planNow()
   if (plan.error) return { ...report, account: { error: plan.error, detail: plan.detail } }
   const { limits, ...account } = plan
   return { ...report, account, venice_limits: limits }
 }
 
-/** A log line when a Pro-only model is asked for on an account the last plan read says is free. */
-function noteProOnly(model) {
-  const plan = planCache?.value
-  if (plan?.pro === false && proOnly(model)) warn(`   ~ ${model} is Pro-only on Venice and this account is ${describePlan(plan)}; Venice may refuse it or answer with another model`)
+/**
+ * The refusal to answer with when `model` needs Pro on an account the plan
+ * read says is free, or null when the request may go ahead. An unknown plan
+ * (never read, or the read failed) refuses nothing: Venice has the last word.
+ */
+function proOnlyGate(model, plan) {
+  if (plan?.pro !== false || !proOnly(model)) return null
+  const message = `${model} needs a Pro Venice plan (this account is ${describePlan(plan)}). GET /v1/models lists the models this account can use.`
+  warn(`   ~ refused ${model}: ${message}`)
+  return message
 }
 
 /** What is left of `kind` today, as response headers of an image answer. */
@@ -967,10 +1013,12 @@ async function answerStudioImages(res, prompt, model, n, body, format) {
 }
 
 /** `POST /v1/images/generations` (OpenAI shape) on the free image models. */
-async function handleImageGenerations(req, res) {
+async function handleImageGenerations(req, res, planNow = currentPlan) {
   const body = imageJson(await readRaw(req, MAX_IMAGE_BODY))
   if (typeof body.prompt !== 'string' || !body.prompt.trim()) throw new ImageRequestError('prompt is required')
   const model = pickImageModel(body.model, { route: imageRoute })
+  const gate = proOnlyGate(model, await planNow())
+  if (gate) return openaiError(res, 403, gate, 'permission_error', 'pro_only_model')
   const n = parseCount(body.n)
   const format = parseResponseFormat(body.response_format)
   if (imageRoute === 'studio') return answerStudioImages(res, body.prompt, model, n, body, format)
@@ -1008,7 +1056,7 @@ async function editImages(values) {
 }
 
 /** `POST /v1/images/edits` (OpenAI shape, multipart or JSON) on the free edit models. */
-async function handleImageEdits(req, res) {
+async function handleImageEdits(req, res, planNow = currentPlan) {
   const raw = await readRaw(req, MAX_IMAGE_BODY)
   const type = String(req.headers['content-type'] ?? '')
   let fields
@@ -1030,6 +1078,8 @@ async function handleImageEdits(req, res) {
   }
   if (typeof fields.prompt !== 'string' || !fields.prompt.trim()) throw new ImageRequestError('prompt is required')
   const model = pickEditModel(fields.model)
+  const gate = proOnlyGate(model, await planNow())
+  if (gate) return openaiError(res, 403, gate, 'permission_error', 'pro_only_model')
   checkPromptLimit(fields.prompt, EDIT_MODELS[model], model)
   const n = parseCount(fields.n)
   const format = parseResponseFormat(fields.response_format)
@@ -1057,7 +1107,7 @@ const staleWarned = new Set()
 /** Logged once per message, so a missing prompt file does not flood the log. */
 const promptWarned = new Set()
 
-async function handleChat(req, res, chat) {
+async function handleChat(req, res, chat, planNow = currentPlan) {
   let body = await readJson(req)
   const requested = body.model
   body.model = resolveModelId(body.model)
@@ -1117,7 +1167,8 @@ async function handleChat(req, res, chat) {
     `-> ${body.model} (${mapping.route}) • ${body.messages?.length ?? 0} msgs • ${names.length} tools${names.length ? ` [${names.join(',')}]` : ''}${mapping.images.length ? ` • ${mapping.images.length} image(s)` : ''}${mapping.files.length ? ` • ${mapping.files.length} file(s)${logContent ? ` [${mapping.files.map((file) => file.filename).join(',')}]` : ''}` : ''} • stream=${body.stream !== false}`,
   )
 
-  noteProOnly(body.model)
+  const gate = proOnlyGate(body.model, await planNow())
+  if (gate) return openaiError(res, 403, gate, 'permission_error', 'pro_only_model')
 
   const abort = new AbortController()
   req.on('aborted', () => abort.abort())
@@ -1219,10 +1270,12 @@ export function keyMatches(headers, expected) {
 }
 
 /**
- * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number, loopPolicy?: string, judge?: Function} }} [options] the key clients must send
- *   (default: `VENICE_WEB_API_KEY` / `VENICE_WEB_API_KEY_FILE`); null = open
+ * @param {{ apiKey?: string | null, chat?: {send?: Function, retryMs?: number, loopPolicy?: string, judge?: Function}, plan?: Function | object }} [options] the key clients must send
+ *   (default: `VENICE_WEB_API_KEY` / `VENICE_WEB_API_KEY_FILE`); null = open.
+ *   `plan` overrides how the account plan is read (a reader or a plan object; tests).
  */
-export function createServer({ apiKey = configApiKey, chat } = {}) {
+export function createServer({ apiKey = configApiKey, chat, plan: planOption } = {}) {
+  const planNow = resolvePlan(planOption)
   return async function handler(req, res) {
     const url = new URL(req.url, `http://${req.headers.host}`)
     try {
@@ -1241,7 +1294,7 @@ export function createServer({ apiKey = configApiKey, chat } = {}) {
         if (url.searchParams.get('check') === 'venice') {
           try {
             const account = await probeAccount()
-            body.venice = { state: 'ok', account: account.email ?? null, plan: await currentPlan({ force: true }) }
+            body.venice = { state: 'ok', account: account.email ?? null, plan: await planNow({ force: true }) }
           } catch (error) {
             body.venice = accountProblem(error)
           }
@@ -1254,27 +1307,27 @@ export function createServer({ apiKey = configApiKey, chat } = {}) {
       }
 
       if (req.method === 'GET' && (url.pathname === '/v1/models' || url.pathname === '/models')) {
-        return json(res, 200, modelList())
+        return json(res, 200, modelList(process.env, await planNow()))
       }
 
       if (req.method === 'GET' && (url.pathname === '/v1/images/models' || url.pathname === '/images/models')) {
-        return json(res, 200, imageModelCatalog(imageRoute, visibleImageModels()))
+        return json(res, 200, imageModelCatalog(imageRoute, planVisibleImageModels(process.env, await planNow())))
       }
 
       if (req.method === 'GET' && (url.pathname === '/v1/usage' || url.pathname === '/usage')) {
-        return json(res, 200, await usageWithPlan())
+        return json(res, 200, await usageWithPlan(planNow))
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/images/generations')) {
-        return await handleImageGenerations(req, res)
+        return await handleImageGenerations(req, res, planNow)
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/images/edits')) {
-        return await handleImageEdits(req, res)
+        return await handleImageEdits(req, res, planNow)
       }
 
       if (req.method === 'POST' && url.pathname.endsWith('/chat/completions')) {
-        return await handleChat(req, res, chat)
+        return await handleChat(req, res, chat, planNow)
       }
 
       if (req.method === 'POST' && url.pathname === '/reload') {

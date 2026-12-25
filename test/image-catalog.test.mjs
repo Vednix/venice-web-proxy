@@ -125,7 +125,7 @@ test('edit controls match the edit validation', () => {
 })
 
 async function withServer(fn) {
-  const http = createHttpServer(createServer())
+  const http = createHttpServer(createServer({ plan: { pro: true, plan: 'pro' } }))
   await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve))
   try {
     return await fn(`http://127.0.0.1:${http.address().port}`)
@@ -156,7 +156,7 @@ test('VENICE_WEB_IMAGE_ROUTE=agent: the endpoint lists the agent catalogue', () 
   const script = `
     import { createServer as http } from 'node:http'
     import { createServer } from ${JSON.stringify(new URL('../src/lib/server.mjs', import.meta.url).href)}
-    const server = http(createServer()).listen(0, '127.0.0.1', async () => {
+    const server = http(createServer({ plan: { pro: true, plan: 'pro' } })).listen(0, '127.0.0.1', async () => {
       const body = await (await fetch('http://127.0.0.1:' + server.address().port + '/v1/images/models')).json()
       console.log(JSON.stringify({ route: body.route, ids: body.generation.data.map((m) => m.id) }))
       server.close()

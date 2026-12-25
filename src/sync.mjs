@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 import { apiKey, chatRoute, opencodeConfig, port, providerID } from './lib/config.mjs'
 import { DEFAULT_MODEL, DEFAULT_SMALL_MODEL, MODEL_ALIASES, MODELS, openCodeModel, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
-import { visibleTextModels } from './lib/model-filter.mjs'
+import { excludeProOnly, visibleTextModels } from './lib/model-filter.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -102,6 +102,27 @@ async function remoteModels(baseURL, key) {
   }
 }
 
+/**
+ * The plan a proxy at `baseURL` reports (`/health?check=venice`, read inside
+ * that process so this one never rotates the Clerk cookie), or null when it
+ * does not answer. Skipped under the test isolation (`VENICE_WEB_ENV_FILE=''`),
+ * where whatever happens to listen on the port is not the fixture's proxy.
+ */
+async function remotePlan(baseURL, key) {
+  if (process.env.VENICE_WEB_ENV_FILE === '') return null
+  try {
+    const root = String(baseURL).replace(/\/v1\/?$/, '')
+    const response = await fetch(`${root}/health?check=venice`, {
+      headers: key && key !== providerID ? { authorization: `Bearer ${key}` } : {},
+      signal: AbortSignal.timeout(2500),
+    })
+    if (!response.ok) return null
+    return (await response.json())?.venice?.plan ?? null
+  } catch {
+    return null
+  }
+}
+
 const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) : {}
 
 if (args.includes('--remove')) {
@@ -115,7 +136,18 @@ if (args.includes('--remove')) {
   const baseURL = providerBaseURL(config.provider[providerID]?.options?.baseURL, flag('base-url'))
   const key = providerApiKey(config.provider[providerID]?.options?.apiKey, flag('api-key'))
   let visible = isLocal(baseURL) ? null : await remoteModels(baseURL, key)
-  if (!visible) visible = visibleTextModels(process.env, chatRoute)
+  if (!visible) {
+    visible = visibleTextModels(process.env, chatRoute)
+    // The proxy's lists follow the account plan on their own; a local sync
+    // asks for the plan (inside the proxy) and hides Pro-only models on a
+    // free account the same way. An unreadable plan hides nothing.
+    const plan = await remotePlan(baseURL, key)
+    if (plan?.pro === false) {
+      const kept = excludeProOnly(visible)
+      if (kept.length !== visible.length) log(`Venice plan is free: ${visible.length - kept.length} Pro-only model(s) left out (the proxy rechecks every few minutes)`)
+      visible = kept
+    }
+  }
   if (!visible.length) warn('no model is listed (VENICE_WEB_MODELS=none): OpenCode gets the provider without models')
   config.provider[providerID] = {
     name: 'Venice Web (unlimited)',

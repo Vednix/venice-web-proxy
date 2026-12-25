@@ -60,6 +60,40 @@ The proxy now flags repeated tool results, reminds the model of the task and giv
 - **Images.** Only models that read a picture themselves are marked with `image` input: the three DeepSeek/GLM agent models, `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-vl-235b-a22b`, `venice-uncensored-1-2`, the three Gemma models and `e2ee-qwen3-vl-30b-a3b-p`. Venice answers an image sent to any other model with Qwen 3.5 35B instead.
 - **Documents.** Every model takes PDFs and the other document types. On the classic route the proxy sends the document's text (Venice extracts it from the PDF first).
 - **Sampling.** `temperature`, `top_p` and `max_tokens` work on classic-route models; the agent route ignores them.
+### Every model, by account
+
+Checked on a **free** account on 2026-12-25 (catalogue flags and picker state, plus live checks: Venice Uncensored 1.2 answered on the classic route, Auto answered on the agent route, DeepSeek 1214 on the classic route was refused for lack of credits, and Z-Image Turbo generated). *Input* is the advertised window clients compact against (the measured limit, usually below the catalogue context); *Output* is the catalogue maximum. The proxy re-reads the plan at the paid period's end, and every five minutes on a free, grace-period or unknown account: on a free account it lists only the **Free** rows below and answers **Free**-row requests only, refusing a Pro row with `403 pro_only_model` before anything goes upstream. Paying for Pro (or letting it lapse) flips the lists within that check, no restart needed. The Pro column is the 2026-12-20 picture for the two picker exceptions (`deepseek-v4-1-flash-1214`, `z-ai-glm-5-3-flash`, shown without a price on Pro) and the catalogue's `proOnly` flags for the rest; it is rechecked whenever a Pro session is available.
+
+| Model | Route | Input (tokens) | Output (tokens) | Images | Reasoning | Free account |
+| --- | --- | --- | --- | --- | --- | --- |
+| `deepseek-v4-1-flash-uncensored` | agent | 300000 | 131072 | yes | yes | Free |
+| `deepseek-v4-1-flash-1214` | agent | 580000 | 131072 | yes | yes | Pro |
+| `qwen-3-8-27b` | classic | 140000 | 65536 | yes | yes | Pro |
+| `qwen3-6-27b` | classic | 40000 | 65536 | yes | yes | Pro |
+| `qwen3-5-35b-a3b` | classic | 40000 | 16384 | yes | yes | Pro |
+| `zai-org-glm-5.2` | classic | 600000 | 131072 | no | yes | Pro |
+| `z-ai-glm-5-3-flash` | agent | 640000 | 131072 | yes | yes | Pro |
+| `deepseek-v4-1-flash-1214-classic` | classic | 600000 | 131072 | yes | yes | Pro |
+| `z-ai-glm-5-3-flash-classic` | classic | 640000 | 131072 | yes | yes | Pro |
+| `zai-org-glm-4.7-app` | classic | 40000 | 16384 | no | no | Pro |
+| `olafangensan-glm-4.7-flash-heretic` | classic | 40000 | 24000 | no | yes | Free |
+| `qwen3-coder-480b-a35b-instruct-turbo` | classic | 40000 | 65536 | no | no | Free |
+| `qwen3-vl-235b-a22b` | classic | 40000 | 16384 | yes | no | Pro |
+| `nvidia-nemotron-3-5-lightning-30b-a3b` | classic | 40000 | 32768 | no | yes | Free |
+| `venice-uncensored-1-2` | classic | 40000 | 8192 | yes | no | Free |
+| `venice-uncensored-role-play` | classic | 40000 | 4096 | no | no | Pro |
+| `google-gemma-4-31b-it` | classic | 40000 | 16384 | yes | yes | Pro |
+| `google-gemma-4-26b-a4b-it` | classic | 40000 | 8192 | yes | yes | Pro |
+| `aion-labs-aion-3-0` | classic | 38000 | 32768 | no | yes | Pro |
+| `aion-labs-aion-3-0-mini` | classic | 32000 | 32768 | no | yes | Pro |
+| `deepseek-ai-DeepSeek-V3.2` | classic | 40000 | 32768 | no | yes | Pro |
+| `e2ee-qwen3-6-35b-a3b` | classic | 20000 | 4096 | no | yes | Pro |
+| `e2ee-gemma-4-26b-a4b-uncensored-p` | classic | 40000 | 4096 | no | no | Pro |
+| `e2ee-qwen-2-5-7b-p` | classic | 20000 | 4096 | no | no | Pro |
+| `e2ee-qwen3-vl-30b-a3b-p` | classic | 12000 | 4096 | yes | no | Pro |
+
+Pictures follow the same rule: on a free account only `z-image-turbo` generates and both edit models (`firered-image-edit`, `qwen-edit-uncensored`) edit; `chroma`, `wai-illu`, `stable-diffusion-3.5-rev2` and both `lustify-*` models need Pro. Free-account picture limits seen on 2026-12-25: 15 generations and 3 edits in the rolling window Venice reports, and about 8 chat messages; numbers move as the window rolls.
+
 - **System prompt.** Set it in your app (Open WebUI: Settings > General > System Prompt, or per model under Workspace > Models; Jan: the assistant's instructions; OpenCode: the agent prompt). The `system` messages of a request become the model's system prompt on both routes. On the classic route the proxy turns Venice's own prompt off (`includeVeniceSystemPrompt: false`), so the model sees only yours (one model, `nvidia-nemotron-3-nano-30b-a3b`, was still seen reciting a Venice moderation prompt). On the agent route (the three DeepSeek/GLM Flash models) Venice adds about 3k tokens of its own prompt that cannot be turned off; yours applies alongside it. When the app sends tools, the proxy adds the instructions of the tool-call format to the system prompt. For apps that send none, the proxy can add one (menu: *Set a system prompt*): `VENICE_WEB_SYSTEM_PROMPT` for every model, or `VENICE_WEB_SYSTEM_PROMPT_<MODEL>` for one (in the settings file; see [REFERENCE.md](REFERENCE.md#configuration)). Whether each model follows a custom system prompt: `node scripts/check-system-prompt.mjs` asks every listed model through your running proxy and says which ones obeyed. Checked 2026-11-29 (2 runs each, a system prompt demanding a code word against an ordinary question): 24 of the 27 models obeyed every time; `z-ai-glm-5-3-flash-classic`, `nvidia-nemotron-3-nano-30b-a3b` and `aion-labs-aion-3-0` obeyed once out of two. A model that never follows one gets `systemPrompt: false` in `src/lib/models.mjs`; the proxy then adds no prompt to it and the menu does not offer it. None has the flag today.
 
 `e2ee-qwen3-8-27b` is gone: it failed on every request on the classic route. The old id now points at `qwen-3-8-27b`. Rerun `venice-web-sync` after updating so OpenCode gets the new limits and input types (see the README, "Updating").

@@ -10,7 +10,7 @@
 import './lib/load-env.mjs'
 import { createServer as createHttpServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { createServer, setUsageFile } from './lib/server.mjs'
+import { createServer, currentPlan, setUsageFile } from './lib/server.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { apiKey, chatRoute, debug, host, isLoopback, logLevel, usageFile, opencodeConfig, port, providerID, requestTimeoutMs, sessionFile } from './lib/config.mjs'
 import { log, setLogLevel, warn } from './lib/log.mjs'
@@ -67,6 +67,14 @@ http.listen(port, host, async () => {
     warn(`listening on ${host} WITHOUT an API key: anyone who reaches this port uses your Venice account. Set VENICE_WEB_API_KEY (or VENICE_WEB_API_KEY_FILE) and restart.`)
   }
   checkOpenCodeConfig()
+  // Keep the plan fresh in the background: paying for Pro shows up within
+  // five minutes on a free account, and a paid period is re-read at its end
+  // (planRefreshDelayMs in server.mjs), with no restart either way. The tick
+  // is local only; currentPlan goes upstream solely when a check is due, and
+  // never throws (a failed read answers { error }).
+  await currentPlan()
+  const planTimer = setInterval(() => { currentPlan() }, 60 * 1000)
+  planTimer.unref?.()
   const session = await loadSession().catch((error) => {
     warn('could not read the session:', error.message)
     return null

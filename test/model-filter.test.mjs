@@ -13,8 +13,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { updateEnvText } from '../src/lib/env.mjs'
 import { imageModelCatalog } from '../src/lib/image-catalog.mjs'
-import { LONG_CONTEXT_TOKENS, longContextModels, parseNumbers, parseSelection, readsTokens, selectionValue, visibleImageModels, visibleTextModels } from '../src/lib/model-filter.mjs'
-import { MODELS } from '../src/lib/models.mjs'
+import { LONG_CONTEXT_TOKENS, excludeProOnly, longContextModels, parseNumbers, parseSelection, planVisibleImageModels, planVisibleTextModels, readsTokens, selectionValue, visibleImageModels, visibleTextModels } from '../src/lib/model-filter.mjs'
+import { MODELS, proOnly } from '../src/lib/models.mjs'
 import { modelList } from '../src/lib/server.mjs'
 
 const syncScript = fileURLToPath(new URL('../src/sync.mjs', import.meta.url))
@@ -50,6 +50,23 @@ test('selectionValue and parseNumbers', () => {
   assert.equal(parseNumbers('0', 5), null)
   assert.equal(parseNumbers('6', 5), null)
   assert.equal(parseNumbers('a', 5), null)
+})
+
+test('plan: a free account hides Pro-only models; Pro or unknown lists all chosen', () => {
+  const free = { pro: false }
+  const text = planVisibleTextModels({}, 'auto', free)
+  assert.deepEqual(text, all.filter((id) => !proOnly(id)))
+  assert.ok(text.includes('deepseek-v4-1-flash-uncensored') && text.includes('nvidia-nemotron-3-5-lightning-30b-a3b'))
+  assert.ok(!text.includes('deepseek-v4-1-flash-1214') && !text.includes('z-ai-glm-5-3-flash') && !text.includes('qwen-3-8-27b'))
+  assert.deepEqual(planVisibleTextModels({}, 'auto', { pro: true }), all)
+  assert.deepEqual(planVisibleTextModels({}, 'auto', { pro: null }), all)
+  assert.deepEqual(planVisibleTextModels({}, 'auto', { error: 'upstream_error' }), all)
+  assert.deepEqual(planVisibleTextModels({}, 'auto', null), all)
+  const images = planVisibleImageModels({}, free)
+  assert.deepEqual(images, ['z-image-turbo', 'firered-image-edit', 'qwen-edit-uncensored'])
+  assert.deepEqual(planVisibleImageModels({}, { pro: true }), visibleImageModels({}))
+  assert.deepEqual(excludeProOnly(['qwen-3-8-27b', 'deepseek-v4-1-flash-uncensored']), ['deepseek-v4-1-flash-uncensored'])
+  assert.deepEqual(modelList({}, free).data.map((m) => m.id), text)
 })
 
 test('/v1/models and /v1/images/models list only the chosen models', () => {

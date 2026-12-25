@@ -48,7 +48,7 @@ export function planNotes(plan, visible = []) {
   const notes = [`Venice plan: ${describePlan(plan)}`]
   const pro = visible.filter((id) => proOnly(id))
   if (plan.pro === false && pro.length) {
-    notes.push(`${pro.length} listed model(s) need Pro on Venice: ${pro.join(', ')}; ${menuHint('Choose which models your apps see')}`)
+    notes.push(`${pro.length} listed model(s) need Pro on Venice: ${pro.join(', ')}; the proxy hides them and refuses requests for them while the account is free (it rechecks the plan every few minutes); ${menuHint('Choose which models your apps see')}`)
   }
   return notes
 }
