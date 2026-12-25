@@ -37,6 +37,14 @@ test('configDrift follows the forced chat route', () => {
   assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored'])
 })
 
+test('the old model id still works after its display name changes', () => {
+  const id = 'deepseek-v4-1-flash-uncensored'
+  const config = current()
+  config[id].name = 'DeepSeek V4.1 Flash Uncensored (web)'
+  assert.deepEqual(configDrift(config).changed, [id])
+  assert.equal(MODELS[id].name, 'DeepSeek V4.1 Flash Unrestricted (web)')
+})
+
 test('staleConfigHint: old ids and prompts past the window, nothing for a normal request', () => {
   assert.match(staleConfigHint('deepseek-v4-1-flash-free', 100, 'agent'), /old id deepseek-v4-1-flash-free \(now deepseek-v4-1-flash-uncensored\)/)
   assert.match(staleConfigHint('qwen3-5-35b-a3b', 45000, 'classic'), /~45000-token prompt for qwen3-5-35b-a3b, which reads about 40000/)

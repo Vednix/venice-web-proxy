@@ -24,7 +24,7 @@ import { MODELS, configDrift, describeDrift, proOnly, routeFor } from './lib/mod
 import { describePlan } from './lib/plan.mjs'
 import { warn } from './lib/log.mjs'
 import { accountProblem, probeAccount } from './lib/venice.mjs'
-import { visibleTextModels } from './lib/model-filter.mjs'
+import { planVisibleTextModels, visibleTextModels } from './lib/model-filter.mjs'
 import { probe } from './preflight.mjs'
 import { buildReport } from './lib/report.mjs'
 
@@ -155,6 +155,7 @@ async function main() {
     check(false, `proxy is running on ${host}:${port}`, `not reachable (${error.message})`, menuHint('Start, restart or stop the proxy'))
   }
 
+  let plan
   if (hasSession) {
     let venice
     if (running?.response.ok) {
@@ -173,7 +174,8 @@ async function main() {
       }
     }
     check(venice.state === 'ok', 'the venice.ai login still works', venice.state === 'ok' ? (venice.account ?? '') : venice.detail, accountAdvice(venice.state))
-    for (const line of planNotes(venice.plan, visibleTextModels(process.env, chatRoute))) info(line)
+    plan = venice.plan
+    for (const line of planNotes(plan, visibleTextModels(process.env, chatRoute))) info(line)
   }
 
   check(
@@ -188,7 +190,8 @@ async function main() {
   if (!configured) info(`OpenCode is not set up for the proxy (${configPath}); only needed if you use OpenCode: node src/sync.mjs`)
   else {
     check(true, `OpenCode provider "${providerID}"`, `${Object.keys(configured.models ?? {}).length} models`)
-    const drift = describeDrift(configDrift(configured.models, (id) => routeFor(id, chatRoute), isLocalBase(configured.options?.baseURL) ? visibleTextModels(process.env, chatRoute) : null))
+    const visible = isLocalBase(configured.options?.baseURL) ? planVisibleTextModels(process.env, chatRoute, plan) : null
+    const drift = describeDrift(configDrift(configured.models, (id) => routeFor(id, chatRoute), visible))
     check(!drift, 'OpenCode provider matches this version', drift, 'node src/sync.mjs (or doctor --fix)')
   }
 

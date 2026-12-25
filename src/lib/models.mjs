@@ -98,7 +98,7 @@
  * `MODEL_ALIASES` so existing OpenCode configs keep working until the next sync.
  */
 export const MODELS = {
-  'deepseek-v4-1-flash-uncensored': { name: 'DeepSeek V4.1 Flash Uncensored (web)', route: 'agent', context: 524288, window: 300000, classicWindow: 35000, output: 131072, reasoning: true, vision: true },
+  'deepseek-v4-1-flash-uncensored': { name: 'DeepSeek V4.1 Flash Unrestricted (web)', route: 'agent', context: 524288, window: 300000, classicWindow: 35000, output: 131072, reasoning: true, vision: true },
   // the agent route runs 1214 under the old id (the web app's agent picker,
   // 2026-12-20): sent as `deepseek-v4-1-flash-1214` it answers with Uncensored
   'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 600000, output: 131072, reasoning: true, vision: true },
@@ -121,15 +121,15 @@ export const MODELS = {
   'qwen3-coder-480b-a35b-instruct-turbo': { name: 'Qwen 3 Coder 480B Turbo (web)', context: 256000, window: 40000, output: 65536, reasoning: false, vision: false },
   'qwen3-vl-235b-a22b': { name: 'Qwen3 VL 235B (web)', context: 128000, window: 40000, output: 16384, reasoning: false, vision: true },
   'nvidia-nemotron-3-5-lightning-30b-a3b': { name: 'NVIDIA Nemotron 3.5 Lightning 30B (web)', context: 262144, window: 40000, output: 32768, reasoning: true, vision: false },
-  'venice-uncensored-1-2': { name: 'Venice Uncensored 1.2 (web)', context: 128000, window: 40000, output: 8192, reasoning: false, vision: true },
-  'venice-uncensored-role-play': { name: 'Venice Role Play Uncensored (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: false },
+  'venice-uncensored-1-2': { name: 'Venice Unrestricted 1.2 (web)', context: 128000, window: 40000, output: 8192, reasoning: false, vision: true },
+  'venice-uncensored-role-play': { name: 'Venice Role Play Unrestricted (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: false },
   'google-gemma-4-31b-it': { name: 'Gemma 4 31B Instruct (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
   'google-gemma-4-26b-a4b-it': { name: 'Gemma 4 26B A4B Instruct (web)', context: 256000, window: 40000, output: 8192, reasoning: true, vision: true },
   'aion-labs-aion-3-0': { name: 'Aion 3.0 (web)', context: 128000, window: 38000, output: 32768, reasoning: true, vision: false },
   'aion-labs-aion-3-0-mini': { name: 'Aion 3.0 Mini (web)', context: 128000, window: 32000, output: 32768, reasoning: true, vision: false },
   'deepseek-ai-DeepSeek-V3.2': { name: 'DeepSeek V3.2 (web)', context: 160000, window: 40000, output: 32768, reasoning: true, vision: false },
   'e2ee-qwen3-6-35b-a3b': { name: 'Qwen 3.6 35B A3B FP8 TEE (web)', context: 32000, window: 20000, output: 4096, reasoning: true, vision: false },
-  'e2ee-gemma-4-26b-a4b-uncensored-p': { name: 'Gemma 4 26B A4B Uncensored TEE (web)', context: 64000, window: 40000, output: 4096, reasoning: false, vision: false },
+  'e2ee-gemma-4-26b-a4b-uncensored-p': { name: 'Gemma 4 26B A4B Unrestricted TEE (web)', context: 64000, window: 40000, output: 4096, reasoning: false, vision: false },
   'e2ee-qwen-2-5-7b-p': { name: 'Qwen 2.5 7B TEE (web)', context: 32000, window: 20000, output: 4096, reasoning: false, vision: false },
   'e2ee-qwen3-vl-30b-a3b-p': { name: 'Qwen3 VL 30B A3B TEE (web)', context: 128000, window: 12000, output: 4096, reasoning: false, vision: true },
 }
@@ -280,7 +280,7 @@ export function configDrift(configured = {}, routeOf = (id) => routeFor(id), vis
     if (!entry) missing.push(id)
     else {
       const want = openCodeModel(model, routeOf(id))
-      if (!same(entry.limit, want.limit) || !same(entry.modalities ?? null, want.modalities ?? null)) changed.push(id)
+      if (entry.name !== want.name || !same(entry.limit, want.limit) || !same(entry.modalities ?? null, want.modalities ?? null)) changed.push(id)
     }
   }
   const removed = Object.keys(configured).filter((id) => !MODELS[id])
@@ -294,7 +294,7 @@ export function describeDrift({ missing, removed, changed, hidden = [] }) {
   if (hidden.length) parts.push(`${hidden.length} model(s) you hid still listed`)
   if (missing.length) parts.push(`${missing.length} new model(s) missing`)
   if (removed.length) parts.push(`${removed.length} old id(s) still listed (${removed.slice(0, 3).join(', ')}${removed.length > 3 ? ', …' : ''})`)
-  if (changed.length) parts.push(`${changed.length} model(s) with outdated limits or input types`)
+  if (changed.length) parts.push(`${changed.length} model(s) with outdated limits, input types or display names`)
   return parts.length ? parts.join('; ') : null
 }
 
@@ -355,7 +355,7 @@ export const DEFAULT_IMAGE_MODEL = 'z-image-turbo'
 /** Free image *editing* models (the catalogue's `inpaint` section). */
 export const EDIT_MODELS = {
   'firered-image-edit': { name: 'FireRed', nsfw: false, promptLimit: 1500 },
-  'qwen-edit-uncensored': { name: 'Qwen Edit Uncensored', nsfw: true, promptLimit: 1500 },
+  'qwen-edit-uncensored': { name: 'Qwen Edit Unrestricted', nsfw: true, promptLimit: 1500 },
 }
 
 export const DEFAULT_EDIT_MODEL = 'firered-image-edit'

@@ -789,9 +789,8 @@ let planFlight = null
 /**
  * The account's Venice plan (`accountPlan()`), reused until its next due
  * check (`planRefreshDelayMs`) unless `force`; concurrent reads share one
- * upstream call. With `checked_at`. A failed read answers
- * `{ error, detail }` and is not kept (callers then treat the plan as
- * unknown and list and serve every model).
+ * upstream call. Successful reads include `checked_at`. A failure is cached
+ * for the regular five-minute retry interval and treated as an unknown plan.
  */
 export async function currentPlan({ force = false } = {}) {
   if (!force && planCache && Date.now() < planCache.nextCheckAt) return planCache.value
@@ -799,12 +798,14 @@ export async function currentPlan({ force = false } = {}) {
   planFlight = (async () => {
     try {
       const value = { ...(await accountPlan()), checked_at: new Date().toISOString() }
-      if (planCache?.value?.plan && value.plan !== planCache.value.plan) warn(`   ~ the Venice plan changed: ${planCache.value.plan} -> ${value.plan}`)
+      if (planCache?.lastKnownPlan && value.plan && value.plan !== planCache.lastKnownPlan) warn(`   ~ the Venice plan changed: ${planCache.lastKnownPlan} -> ${value.plan}`)
       const at = Date.now()
-      planCache = { at, value, nextCheckAt: at + planRefreshDelayMs(value, at) }
+      planCache = { value, lastKnownPlan: value.plan ?? planCache?.lastKnownPlan, nextCheckAt: at + planRefreshDelayMs(value, at) }
       return value
     } catch (error) {
-      return { error: upstreamFailure(error).code, detail: error.message }
+      const value = { error: upstreamFailure(error).code, detail: error.message }
+      planCache = { value, lastKnownPlan: planCache?.lastKnownPlan, nextCheckAt: Date.now() + PLAN_FREE_REFRESH_MS }
+      return value
     } finally {
       planFlight = null
     }

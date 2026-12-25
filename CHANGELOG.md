@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Unrestricted display names.** The renamed text and image edit models
+  retain their existing API IDs, upstream IDs and aliases. The separately
+  billed DeepSeek 1214 Unrestricted variant is not added to the proxy.
+
 - **The model lists follow the account plan.** The proxy re-reads the Venice
   plan at the paid period's end (one read per period), or every five minutes
   while the account is free, in its payment-failure grace period or unknown,
