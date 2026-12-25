@@ -125,25 +125,23 @@ test('sync: writes only the chosen models; a hidden default moves to a listed on
   assert.equal(one.small_model, 'venice-web/qwen3-vl-235b-a22b')
 })
 
-test('sync: a proxy on another machine decides with its own /v1/models', async (t) => {
+test('sync: even a local proxy decides with its own /v1/models', async (t) => {
   let seenKey
+  let seenPath
   const server = http.createServer((req, res) => {
     seenKey = req.headers.authorization
+    seenPath = req.url
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ object: 'list', data: [{ id: 'deepseek-v4-1-flash-1214' }, { id: 'gone-model' }] }))
   })
-  // 127.0.0.2 is loopback on Linux but not "this machine's proxy" to the sync
-  try {
-    await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.2', resolve))
-  } catch {
-    return t.skip('127.0.0.2 is not available here')
-  }
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
   t.after(() => server.close())
   // made per run: a fixed key literal reads as a leaked secret to scanners
   const key = `test-${randomUUID()}`
-  const written = await runSync({}, '--base-url', `http://127.0.0.2:${server.address().port}/v1`, '--api-key', key)
+  const written = await runSync({ VENICE_WEB_MODELS: 'none' }, '--base-url', `http://127.0.0.1:${server.address().port}/v1`, '--api-key', key)
   assert.deepEqual(Object.keys(written.provider['venice-web'].models), ['deepseek-v4-1-flash-1214'])
   assert.equal(seenKey, `Bearer ${key}`)
+  assert.equal(seenPath, '/v1/models')
 })
 
 test('choose-models: answers on stdin write the settings file', async () => {

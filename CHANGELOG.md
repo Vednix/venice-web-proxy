@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-25
+
 - **Unrestricted display names.** The renamed text and image edit models
   retain their existing API IDs, upstream IDs and aliases. The separately
   billed DeepSeek 1214 Unrestricted variant is not added to the proxy.
@@ -10,10 +12,11 @@
   plan at the paid period's end (one read per period), or every five minutes
   while the account is free, in its payment-failure grace period or unknown,
   in the background and on demand. On a free account `/v1/models` and
-  `/v1/images/models` hide the Pro-only models, chat and picture requests for
-  one answer `403 pro_only_model` before upstream, and a local sync hides
-  them too; paying for Pro or letting it lapse flips the lists at the next
-  check. An unreadable plan hides and refuses nothing.
+  `/v1/images/models` hide the Pro-only models, and chat and picture requests
+  for one answer `403 pro_only_model` before upstream. OpenCode sync uses the
+  running proxy's model list, and the doctor checks the local config against
+  the account plan. Paying for Pro or letting it lapse flips the lists at the
+  next check. An unreadable plan hides and refuses nothing.
 
 - **Catalogue checked again 2026-12-25.** Nemotron 3 Ultra is gone from
   Venice's catalogue (the old id now answers with Nemotron 3.5 Lightning via

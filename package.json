@@ -1,6 +1,6 @@
 {
   "name": "venice-web-proxy",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "OpenAI-compatible proxy for your venice.ai web subscription: use Venice's free, unlimited web models from OpenCode, Codex, Open WebUI, Jan or any OpenAI client, without API credits.",
   "keywords": [
     "venice",

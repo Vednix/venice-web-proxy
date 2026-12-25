@@ -12,8 +12,8 @@
  *   node src/sync.mjs --no-images      # without the image tools (MCP server venice-images)
  *   node src/sync.mjs --mcp-script <path> # the image MCP server to register (default: the one next to this file)
  *
- * Only the models the proxy lists are written: VENICE_WEB_MODELS here, or,
- * for a proxy on another machine, that proxy's own /v1/models.
+ * Use the running proxy's /v1/models, falling back to the local selection
+ * when the proxy is unavailable (for example during setup).
  *
  * It also registers the image tools (src/mcp-images.mjs) as the local MCP
  * server `venice-images`, pointed at the same proxy, so OpenCode can make
@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 import { apiKey, chatRoute, opencodeConfig, port, providerID } from './lib/config.mjs'
 import { DEFAULT_MODEL, DEFAULT_SMALL_MODEL, MODEL_ALIASES, MODELS, openCodeModel, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
-import { excludeProOnly, visibleTextModels } from './lib/model-filter.mjs'
+import { visibleTextModels } from './lib/model-filter.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -79,16 +79,8 @@ function providerApiKey(current, wanted) {
   return providerID
 }
 
-const isLocal = (url) => {
-  try {
-    return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(new URL(url).hostname)
-  } catch {
-    return true
-  }
-}
-
-/** The ids a proxy on another machine lists, or null when it does not answer. */
-async function remoteModels(baseURL, key) {
+/** The IDs the running proxy lists, or null when it does not answer. */
+async function proxyModels(baseURL, key) {
   try {
     const response = await fetch(`${String(baseURL).replace(/\/$/, '')}/models`, {
       headers: key && key !== providerID ? { authorization: `Bearer ${key}` } : {},
@@ -97,27 +89,6 @@ async function remoteModels(baseURL, key) {
     if (!response.ok) return null
     const ids = (await response.json()).data?.map((model) => model.id).filter((id) => MODELS[id])
     return Array.isArray(ids) ? ids : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * The plan a proxy at `baseURL` reports (`/health?check=venice`, read inside
- * that process so this one never rotates the Clerk cookie), or null when it
- * does not answer. Skipped under the test isolation (`VENICE_WEB_ENV_FILE=''`),
- * where whatever happens to listen on the port is not the fixture's proxy.
- */
-async function remotePlan(baseURL, key) {
-  if (process.env.VENICE_WEB_ENV_FILE === '') return null
-  try {
-    const root = String(baseURL).replace(/\/v1\/?$/, '')
-    const response = await fetch(`${root}/health?check=venice`, {
-      headers: key && key !== providerID ? { authorization: `Bearer ${key}` } : {},
-      signal: AbortSignal.timeout(2500),
-    })
-    if (!response.ok) return null
-    return (await response.json())?.venice?.plan ?? null
   } catch {
     return null
   }
@@ -135,19 +106,7 @@ if (args.includes('--remove')) {
   config.provider ??= {}
   const baseURL = providerBaseURL(config.provider[providerID]?.options?.baseURL, flag('base-url'))
   const key = providerApiKey(config.provider[providerID]?.options?.apiKey, flag('api-key'))
-  let visible = isLocal(baseURL) ? null : await remoteModels(baseURL, key)
-  if (!visible) {
-    visible = visibleTextModels(process.env, chatRoute)
-    // The proxy's lists follow the account plan on their own; a local sync
-    // asks for the plan (inside the proxy) and hides Pro-only models on a
-    // free account the same way. An unreadable plan hides nothing.
-    const plan = await remotePlan(baseURL, key)
-    if (plan?.pro === false) {
-      const kept = excludeProOnly(visible)
-      if (kept.length !== visible.length) log(`Venice plan is free: ${visible.length - kept.length} Pro-only model(s) left out (the proxy rechecks every few minutes)`)
-      visible = kept
-    }
-  }
+  const visible = await proxyModels(baseURL, key) ?? visibleTextModels(process.env, chatRoute)
   if (!visible.length) warn('no model is listed (VENICE_WEB_MODELS=none): OpenCode gets the provider without models')
   config.provider[providerID] = {
     name: 'Venice Web (unlimited)',
@@ -168,18 +127,12 @@ if (args.includes('--remove')) {
   const firstListed = (preferred) => (listed(preferred) ? preferred : visible[0])
   for (const key of ['model', 'small_model']) {
     const [provider, id] = String(config[key] ?? '').split(/\/(.*)/s)
-    if (provider === providerID && MODELS[id] && !listed(id) && visible.length) {
-      config[key] = `${providerID}/${visible[0]}`
-      log(`${key}: ${providerID}/${id} is hidden -> ${config[key]}`)
-    }
-  }
-  // move `model` / `small_model` off ids Venice renamed
-  for (const key of ['model', 'small_model']) {
-    const [provider, id] = String(config[key] ?? '').split(/\/(.*)/s)
-    if (provider === providerID && MODEL_ALIASES[id]) {
-      config[key] = `${providerID}/${MODEL_ALIASES[id]}`
-      log(`${key}: ${providerID}/${id} -> ${config[key]}`)
-    }
+    if (provider !== providerID) continue
+    const resolved = MODEL_ALIASES[id] ?? id
+    const next = MODELS[resolved] && !listed(resolved) && visible.length ? visible[0] : resolved
+    if (next === id) continue
+    config[key] = `${providerID}/${next}`
+    log(`${key}: ${providerID}/${id} -> ${config[key]}`)
   }
   if (args.includes('--default') && visible.length) {
     config.model = `${providerID}/${firstListed(DEFAULT_MODEL)}`

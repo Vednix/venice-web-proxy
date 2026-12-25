@@ -43,7 +43,7 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `node src/log-settings.mjs` | the *Logs* menu: view the end of the log, change the log level, delete the log files (asks; or `--status`, `--level <standard, full, errors or off>`, `--clear`); writes `VENICE_WEB_LOG_LEVEL`. *Delete log files* empties `proxy.log` and deletes `debug.log`, `issue-report.md` and the `VENICE_WEB_DUMP` file. Restart the proxy after a change (the installer menus do) |
 | `node src/set-system-prompt.mjs` | the system prompt for apps that send none (asks; or `--all "text"`, `--model ID "text"`, `--model ID --remove`, `--list`); writes `VENICE_WEB_SYSTEM_PROMPT` / `VENICE_WEB_SYSTEM_PROMPT_<MODEL>`. Restart the proxy afterwards (the installer menus do) |
 | `node src/choose-models.mjs` | choose which models the apps see (asks; or `--text all\|long\|none\|ids`, `--images all\|none\|ids`, `--list`); writes `VENICE_WEB_MODELS` / `VENICE_WEB_IMAGE_MODELS` into the settings file. Restart the proxy and sync afterwards (the installer menus do) |
-| `node src/sync.mjs` | add/update the OpenCode provider (only the listed models; for a proxy on another machine, the ones it lists) |
+| `node src/sync.mjs` | add/update the OpenCode provider from the running proxy's `/v1/models`, whether local or remote. When the proxy is unavailable, use the local model selection until the next sync |
 | `node src/sync.mjs --default` | also set `model` and `small_model` |
 | `node src/sync.mjs --remove` | remove the provider (and the image tools) again |
 | `node src/sync.mjs --no-images` | leave out the image tools (MCP server `venice-images`), which every sync adds otherwise |
