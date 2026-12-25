@@ -126,13 +126,13 @@ async function main() {
 
   if (curl) {
     const reach = await probe()
-    if (reach.verdict === 'unknown') info(`Cloudflare check inconclusive: ${reach.reason}`)
+    if (reach.verdict === 'unknown') info(`Unauthenticated Venice inference probe inconclusive: ${reach.reason}`)
     else
       check(
         reach.verdict === 'ok',
-        'this internet connection can reach Venice (Cloudflare)',
+        'unauthenticated Venice inference probe (Cloudflare)',
         reach.verdict === 'blocked' ? reach.reason : '',
-        'Cloudflare blocks this IP (common for servers in a datacenter, some VPNs); use another connection, see "Is my connection blocked?" in the README',
+        'the probe does not use the Venice login: check whether a real proxy request also fails; see "Is my connection blocked?" in the README',
       )
   }
 

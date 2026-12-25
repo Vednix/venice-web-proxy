@@ -122,7 +122,7 @@ export const MODELS = {
   'qwen3-vl-235b-a22b': { name: 'Qwen3 VL 235B (web)', context: 128000, window: 40000, output: 16384, reasoning: false, vision: true },
   'nvidia-nemotron-3-5-lightning-30b-a3b': { name: 'NVIDIA Nemotron 3.5 Lightning 30B (web)', context: 262144, window: 40000, output: 32768, reasoning: true, vision: false },
   'venice-uncensored-1-2': { name: 'Venice Unrestricted 1.2 (web)', context: 128000, window: 40000, output: 8192, reasoning: false, vision: true },
-  'venice-uncensored-role-play': { name: 'Venice Role Play Unrestricted (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: false },
+  'venice-uncensored-role-play': { name: 'Venice Role Play Unrestricted (web)', context: 128000, window: 40000, output: 4096, reasoning: false, vision: true },
   'google-gemma-4-31b-it': { name: 'Gemma 4 31B Instruct (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
   'google-gemma-4-26b-a4b-it': { name: 'Gemma 4 26B A4B Instruct (web)', context: 256000, window: 40000, output: 8192, reasoning: true, vision: true },
   'aion-labs-aion-3-0': { name: 'Aion 3.0 (web)', context: 128000, window: 38000, output: 32768, reasoning: true, vision: false },

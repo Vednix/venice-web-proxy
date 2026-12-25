@@ -26,6 +26,8 @@ curl -s 127.0.0.1:3456/v1/images/edits -F image=@photo.png -F 'prompt=make the s
 | generate | `z-image-turbo` (default), `chroma`, `wai-illu` (anime), `stable-diffusion-3.5-rev2`, `lustify-sdxl`, `lustify-v8` |
 | edit | `firered-image-edit` (default), `qwen-edit-uncensored` |
 
+The Pro account test on 2026-12-25 returned a PNG from all six Studio generators and both editors. With `512x512` requested, Chroma and Lustify v8 returned `768x768` and the other four returned `512x512`. Both edits returned `1288x808` from the same `320x200` synthetic PNG. FireRed had returned HTTP 429 in the earlier Free-account test. These were availability and output-size checks, not image-quality or maximum-size tests.
+
 Generation goes through the web app's Studio route, which takes the model and its settings directly. Extra fields on `/v1/images/generations`, all optional:
 
 | field | what it does |
@@ -43,7 +45,7 @@ Generation goes through the web app's Studio route, which takes the model and it
 
 A setting the model does not take is answered with a 400 instead of being dropped (Venice itself ignores it silently).
 
-**Daily usage.** Chat is unlimited on the web plan; generating and editing pictures are not. `GET /v1/usage` (behind the API key like every route) says how many pictures this proxy generated and edited in the current usage day, the daily limits when you set them, what is left and when the count resets:
+**Daily usage.** Venice applies account-level limits to chat, generation and edits. `GET /v1/usage` (behind the API key like every route) reports the proxy's own picture counts in the current usage day, the local daily limits when configured, and the account's separate `venice_limits` snapshot when available:
 
 ```json
 {"object":"usage","period":"day","day":"2026-12-02","resets_at":"2026-12-03T00:00:00.000Z","resets_in_seconds":48000,

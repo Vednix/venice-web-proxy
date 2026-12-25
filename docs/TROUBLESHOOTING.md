@@ -67,13 +67,13 @@ Open **Venice Web Proxy** in the Start menu and pick *Logs*, or read `%USERPROFI
 
 ## `403` "Attention Required!" / the installer says BLOCKED
 
-Cloudflare does not let this machine use the web app's inference route, whatever the cookie. It decides per IP (datacenter and VPN ranges are blocked more often) and per TLS client. Check it without signing in:
+The installer and the doctor send an inference probe without the Venice login. Cloudflare can refuse that probe, particularly on datacenter or VPN connections. Check it without signing in:
 
 ```sh
 node src/preflight.mjs       # ok / BLOCKED / unknown; the doctor runs the same check
 ```
 
-`BLOCKED` from a server means that IP cannot run the proxy: run it on a home connection instead, or route the server's outgoing traffic through one. `unknown` with a curl error is a network or DNS problem on this machine, not Cloudflare. The README's "Is my connection blocked?" has the same check as a plain curl command.
+`BLOCKED` means that probe received a block response. On an already signed-in proxy, verify an actual chat request before concluding that inference is blocked: authenticated chat can succeed while the unauthenticated probe returns an HTML 403. The sign-in check is independent of both. `unknown` with a curl error points to a transport or DNS problem. The README's "Is my connection blocked?" has the same check as a plain curl command.
 
 **Blocked on Linux, but Windows or macOS on the same connection works?** Then Cloudflare rejects the Linux curl's TLS handshake, not the IP (it happened on 2026-11-29, when `--tlsv1.3` alone stopped passing, and on 2026-12-02, when only `--curves X25519` kept passing). Until an update, `VENICE_WEB_CURL_TLS_ARGS=--tlsv1.3 --curves X25519` in the settings file and a restart fix it; `scripts/cf-probe.sh` tries the usual flag sets at once. Try flag sets without signing in; `400`/`401`/`403` with `application/json` passes, `403 text/html` is blocked:
 

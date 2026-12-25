@@ -64,7 +64,7 @@ Install the proxy once on a server, use it from any computer or phone. The serve
    - *Keep the proxy running after you log out?* **Yes.**
 3. Open the port in the firewall, ideally only for the devices that use it: `sudo ufw allow from <your IP> to any port 3456 proto tcp`. On a cloud server, also in the provider's firewall.
 
-Venice sits behind Cloudflare, which blocks some internet addresses, datacenters more often than homes. The installer checks this before it changes anything. If it says **BLOCKED**, the proxy cannot work from that server; see [Is my connection blocked?](#is-my-connection-blocked).
+Venice sits behind Cloudflare. The installer tests the connection without signing in before it changes anything. If it says **BLOCKED**, the probe was refused; on an existing installation, an authenticated chat request is a better check of whether the proxy can serve the account. See [Is my connection blocked?](#is-my-connection-blocked).
 
 The connection between your apps and the server is plain HTTP, so on a network you do not trust, the key and the chats can be read on the way. Put an HTTPS reverse proxy or a VPN in front if that matters to you.
 
@@ -206,7 +206,7 @@ curl -sS --http1.1 $(curl --version | head -1 | grep -q OpenSSL && echo --tlsv1.
   https://outerface.venice.ai/api/inference/chat | grep -iE '^HTTP/|^cf-mitigated|^content-type'
 ```
 
-`content-type: application/json` (with HTTP 400, 401 or 403) means you get through. HTTP 403 with `text/html`, or a `cf-mitigated` line, means Cloudflare blocks that connection, and the proxy cannot work from it.
+`content-type: application/json` (with HTTP 400, 401 or 403) means the probe reached Venice. HTTP 403 with `text/html`, or a `cf-mitigated` line, means the unauthenticated probe was blocked. If the proxy is already signed in, check whether an actual request also fails before treating the connection as blocked.
 
 ## Good to know
 
@@ -223,7 +223,7 @@ The details: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 - **Something stopped working:** open the menu (Windows: **Venice Web Proxy** in the Start menu; macOS and Linux: `venice-web-proxy`) and pick *Diagnose a problem*. It checks the connection to Venice (a blocked IP), whether the venice.ai login still works (signed out), whether the proxy is running and the API key, and says what to do for each problem it finds. Without the menu: `node ~/.local/share/venice-web-proxy/src/doctor.mjs` (Windows: `node $env:LOCALAPPDATA\venice-web-proxy\src\doctor.mjs`).
 - **"refresh the cookies" / HTTP 401:** your login expired; menu → *Sign in again*.
-- **"Attention Required!" / HTTP 403:** Cloudflare blocks the connection; see [Is my connection blocked?](#is-my-connection-blocked).
+- **"Attention Required!" / HTTP 403:** check whether the refusal came from the menu's unauthenticated probe or from a real request; see [Is my connection blocked?](#is-my-connection-blocked).
 - **An app shows old models or limits:** update, then (OpenCode on another computer) run [its command](#opencode-on-another-computer) there again.
 - **None of this helps:** after *Diagnose a problem*, answer **y** to "Make a report" and paste it into a [new issue](https://github.com/Vednix/venice-web-proxy/issues/new/choose). The report leaves out your e-mail, IP addresses, keys, cookies, home folder and user name; on Windows it is copied for you.
 

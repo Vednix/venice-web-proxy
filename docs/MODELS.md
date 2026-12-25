@@ -39,7 +39,7 @@ All text model ids take tool calls and documents (PDF, .md, office files). The t
 
 **Free and Pro models.** Read from Venice's catalogue on 2026-12-20: on a free account only `deepseek-v4-1-flash-uncensored`, `olafangensan-glm-4.7-flash-heretic`, `qwen3-coder-480b-a35b-instruct-turbo`, `venice-uncensored-1-2` and `nvidia-nemotron-3-5-lightning-30b-a3b` are free, plus `z-image-turbo` and both edit models; every other model needs Pro (`pro_only: true` in `/v1/models`). `GET /v1/usage` and the doctor show the account's plan.
 
-**Catalogue update, 2026-12-25.** Nemotron 3 Ultra disappeared (its old ID now points to Nemotron 3.5 Lightning), and `krea-2-turbo` left the proxy's free image catalogue after Venice marked it `usesCredits: true`. The Pro-only `e2ee-qwen3-8-27b` returned to the web catalogue (262144 context, 8192 output, vision), but its proxy alias stays in place until it can be retested with Pro. Venice now advertises vision for `venice-uncensored-role-play`; the proxy flag remains off pending a serving-model check.
+**Catalogue update, 2026-12-25.** Nemotron 3 Ultra disappeared (its old ID now points to Nemotron 3.5 Lightning), and `krea-2-turbo` left the proxy's free image catalogue after Venice marked it `usesCredits: true`. The Pro-only `e2ee-qwen3-8-27b` returned to the web catalogue (262144 context, 8192 output, vision), but its proxy alias stays in place until the original upstream ID can be retested. Venice advertises vision for `venice-uncensored-role-play`; a Pro test confirmed it described the image with its own serving ID, and the proxy now advertises image input for it.
 
 **Unrestricted names, same IDs.** The web picker shows DeepSeek V4.1 Flash Unrestricted and Venice Unrestricted 1.2, while the backend keeps `deepseek-v4-1-flash-uncensored` and `venice-uncensored-1-2`. The proxy uses the Unrestricted wording for these models and related text and edit labels. Existing IDs and aliases keep working. `deepseek-v4-1-flash-1214-unrestricted` is a separate credit-billed model and is not included. Run the sync command to refresh the names in an existing OpenCode config.
 
@@ -59,7 +59,7 @@ The proxy now flags repeated tool results, reminds the model of the task and giv
 
 - **Context.** Most classic models are configured around 40k tokens; `qwen-3-8-27b` is set to 140k, some TEE models to 20k or 12k, and GLM 5.2 to 600k (the marker survived at 640k but not 680k). Classic may drop the start of a long prompt or return 413. The agent route can **compact** internally without returning an error. Its configured windows are 300k for DeepSeek Uncensored, 580k for DeepSeek 1214 and 640k for GLM 5.3 Flash. The sync publishes these windows to OpenCode. The marker tests and configured windows are not guarantees for long tool sessions: tool schemas and converted history also consume context. The proxy logs compaction and reports it in `usage.venice_web.compaction_detected` for emulated tool requests. See [the context measurements and method](PROTOCOL.md#2d-two-chat-routes-agent-and-classic).
 - **Output.** The three agent models list a ceiling of 131072 tokens. In historical Pro tests DeepSeek Uncensored exceeded that on the agent route; that result does not establish the Free limit. OpenCode gets the configured ceiling, capped at a fifth of the context window.
-- **Images.** Only models that read a picture themselves are marked with `image` input: the three DeepSeek/GLM agent models, `qwen-3-8-27b`, `qwen3-6-27b`, `qwen3-5-35b-a3b`, `qwen3-vl-235b-a22b`, `venice-uncensored-1-2`, the three Gemma models and `e2ee-qwen3-vl-30b-a3b-p`. Venice answers an image sent to any other model with Qwen 3.5 35B instead.
+- **Images.** See the vision column below for the models the proxy advertises with `image` input. Venice can substitute another model for unsupported images; verify `usage.venice_web.served_model` if the selected model matters.
 - **Documents.** Every model takes PDFs and the other document types. On the classic route the proxy sends the document's text (Venice extracts it from the PDF first).
 - **Sampling.** `temperature`, `top_p` and `max_tokens` work on classic-route models; the agent route ignores them.
 ### Proxy model catalogue by account
@@ -85,7 +85,7 @@ The proxy rechecks the plan at the end of a confirmed paid period, or every five
 | `qwen3-vl-235b-a22b` | classic | 40000 | 16384 | yes | no | Pro |
 | `nvidia-nemotron-3-5-lightning-30b-a3b` | classic | 40000 | 32768 | no | yes | Free |
 | `venice-uncensored-1-2` | classic | 40000 | 8192 | yes | no | Free |
-| `venice-uncensored-role-play` | classic | 40000 | 4096 | no | no | Pro |
+| `venice-uncensored-role-play` | classic | 40000 | 4096 | yes | no | Pro |
 | `google-gemma-4-31b-it` | classic | 40000 | 16384 | yes | yes | Pro |
 | `google-gemma-4-26b-a4b-it` | classic | 40000 | 8192 | yes | yes | Pro |
 | `aion-labs-aion-3-0` | classic | 38000 | 32768 | no | yes | Pro |
@@ -111,6 +111,46 @@ The five Free text models' catalogue limits are below, next to the observed resu
 | `venice-uncensored-1-2` | 128000 / 8192 | Classic: answered a text prompt and identified a blue square on the left and red circle on the right in an attached image. |
 
 The same Free session answered a short prompt in the agent UI on Auto. The classic picker refused the regular DeepSeek 1214 for lack of credits. On a signed-in Free test proxy, `/v1/models` returned all five eligible text IDs and a Pro-only request returned `403 pro_only_model`. The account's chat counter then reached zero. FireRed returned HTTP 429 through the edit endpoint even though Venice still showed three edits remaining; the Qwen Edit request was not sent after that response. The Free output ceilings, exact context cutoffs and serving IDs in the response stream still need separate measurements; the older Pro measurements cannot fill these gaps.
+
+### Pro-account checks through the proxy (2026-12-25)
+
+The running proxy detected an active Pro subscription and listed 25 text entries, six image generators and two editors. Venice reported 9999 chat requests, 3600 conversations, 1000 generations, 1000 edits and 100 scrapes **remaining** at the first plan read. These are snapshots, not advertised daily or monthly quotas.
+
+The refreshed web catalogue still marks DeepSeek 1214 and GLM 5.3 Flash as credit-billed. This run did not send requests to those two IDs or their classic-route variants: the earlier Pro picker observation has not been revalidated for billing. The remaining tests target the 21 proxy entries the catalogue currently marks `usesCredits: false`.
+
+For comparison at similar character counts, Pro classic returned both synthetic markers from a 73.2k-character prompt on Nemotron 3.5 Lightning, a 106.2k-character prompt on Qwen3 Coder 480B, and a 123.0k-character prompt on GLM 4.7 Flash Heretic. Venice reported the requested model IDs in all three streams. The Free browser run refused the comparably sized Nemotron prompt outright; the other Free comparisons recovered no correct final marker at those sizes. The text and reasoning settings differed between runs, so these are comparable samples rather than matched cutoffs.
+
+In these Pro checks, input, visible output and reasoning counts are proxy estimates. Returned markers test access to the beginning and the middle, not recall at every position. The serving ID comes from `usage.venice_web.served_model`, reported by Venice. An output test shows the amount delivered, not a maximum unless the upstream explicitly reports a limit.
+
+All 21 models in the table answered the short arithmetic prompt correctly and reported their requested serving ID. All recovered both markers at the listed input size. Reasoning is the number of tokens observed on the short prompt, with high effort on models the proxy lists as reasoning-capable and low effort on the others. Vision passed when the model named both colours and shapes without a serving-ID change. `—` means vision was not probed for that row.
+
+| Model ID | Route | Marker input (estimated tokens) | Reasoning observed (estimated tokens) | Vision |
+| --- | --- | ---: | ---: | --- |
+| `deepseek-v4-1-flash-uncensored` | agent | 279509 | 1 | passed |
+| `qwen-3-8-27b` | classic | 135855 | 216 | passed |
+| `qwen3-6-27b` | classic | 38855 | 234 | passed |
+| `qwen3-5-35b-a3b` | classic | 38855 | 287 | passed |
+| `zai-org-glm-5.2` | classic | 582055 | 84 | — |
+| `zai-org-glm-4.7-app` | classic | 38855 | 0 | — |
+| `olafangensan-glm-4.7-flash-heretic` | classic | 38855 | 423 | — |
+| `qwen3-coder-480b-a35b-instruct-turbo` | classic | 38855 | 0 | — |
+| `qwen3-vl-235b-a22b` | classic | 38855 | 0 | passed |
+| `nvidia-nemotron-3-5-lightning-30b-a3b` | classic | 38855 | 248 | — |
+| `venice-uncensored-1-2` | classic | 38855 | 0 | passed |
+| `venice-uncensored-role-play` | classic | 38855 | 0 | passed |
+| `google-gemma-4-31b-it` | classic | 38855 | 168 | passed |
+| `google-gemma-4-26b-a4b-it` | classic | 38855 | 189 | passed |
+| `aion-labs-aion-3-0` | classic | 36915 | 47 | — |
+| `aion-labs-aion-3-0-mini` | classic | 31095 | 137 | — |
+| `deepseek-ai-DeepSeek-V3.2` | classic | 38855 | 347 | — |
+| `e2ee-qwen3-6-35b-a3b` | classic | 19455 | 205 | — |
+| `e2ee-gemma-4-26b-a4b-uncensored-p` | classic | 38855 | 0 | — |
+| `e2ee-qwen-2-5-7b-p` | classic | 19455 | 0 | — |
+| `e2ee-qwen3-vl-30b-a3b-p` | classic | 11695 | 0 | passed |
+
+The 600-line output test completed with the final marker and 3454 estimated visible output tokens on `venice-uncensored-1-2`, `nvidia-nemotron-3-5-lightning-30b-a3b`, `qwen3-coder-480b-a35b-instruct-turbo` and `deepseek-v4-1-flash-uncensored`. Asked for 1600 lines, Venice 1.2 returned 910 matching lines (5233 estimated output tokens) without the final marker. A separate high-effort request to Qwen3 VL 235B still returned zero reasoning tokens; the proxy leaves its reasoning flag off. Neither the output samples nor the context probes establish exact cutoffs. All six generators and both editors returned PNGs; see [image generation and editing](IMAGES.md) for the dimensions.
+
+### System prompts
 
 - **System prompt.** Set it in your app (Open WebUI: Settings > General > System Prompt, or per model under Workspace > Models; Jan: the assistant's instructions; OpenCode: the agent prompt). The `system` messages of a request become the model's system prompt on both routes. On the classic route the proxy turns Venice's own prompt off (`includeVeniceSystemPrompt: false`), so the model sees only yours (one model, `nvidia-nemotron-3-nano-30b-a3b`, was still seen reciting a Venice moderation prompt). On the agent route (the three DeepSeek/GLM Flash models) Venice adds about 3k tokens of its own prompt that cannot be turned off; yours applies alongside it. When the app sends tools, the proxy adds the instructions of the tool-call format to the system prompt. For apps that send none, the proxy can add one (menu: *Set a system prompt*): `VENICE_WEB_SYSTEM_PROMPT` for every model, or `VENICE_WEB_SYSTEM_PROMPT_<MODEL>` for one (in the settings file; see [REFERENCE.md](REFERENCE.md#configuration)). Whether each model follows a custom system prompt: `node scripts/check-system-prompt.mjs` asks every listed model through your running proxy and says which ones obeyed. Checked 2026-11-29 (2 runs each, a system prompt demanding a code word against an ordinary question): 24 of the 27 models obeyed every time; `z-ai-glm-5-3-flash-classic`, `nvidia-nemotron-3-nano-30b-a3b` and `aion-labs-aion-3-0` obeyed once out of two. A model that never follows one gets `systemPrompt: false` in `src/lib/models.mjs`; the proxy then adds no prompt to it and the menu does not offer it. None has the flag today.
 

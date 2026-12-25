@@ -138,8 +138,8 @@ test('multipartBody encodes the request and each image as the web client does', 
 })
 
 test('vision is advertised only where the model itself read the picture', () => {
-  // measured 2026-11-25 on each model's own route, checking the serving model:
-  // the classic route answers images for the other models with Qwen 3.5 35B
+  // Measured on the model's own route, checking the serving ID. Includes
+  // Venice Role Play's classic-route Pro check on 2026-12-25.
   const vision = Object.entries(MODELS).filter(([, model]) => model.vision).map(([id]) => id)
   assert.deepEqual(vision.sort(), [
     'deepseek-v4-1-flash-1214',
@@ -153,6 +153,7 @@ test('vision is advertised only where the model itself read the picture', () => 
     'qwen3-6-27b',
     'qwen3-vl-235b-a22b',
     'venice-uncensored-1-2',
+    'venice-uncensored-role-play',
     'z-ai-glm-5-3-flash',
     'z-ai-glm-5-3-flash-classic',
   ])

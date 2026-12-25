@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.2.1 - 2026-12-25
+
+- **Pro account validation.** Document live checks through the proxy, including
+  the model ID reported by Venice and differences observed against Free. Keep
+  measured samples separate from published ceilings and historical tests.
+- **Venice Role Play vision.** Advertise image input after the classic route
+  identified both shapes and colours without switching models.
+- **Clearer inference diagnostics.** Label the Cloudflare connectivity check
+  as an unauthenticated probe. A block on that probe can coexist with working
+  authenticated chat; the account login check is separate.
+
 ## 0.2.0 - 2026-12-25
 
 - **Unrestricted display names.** The renamed text and image edit models
