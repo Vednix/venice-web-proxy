@@ -34,7 +34,7 @@ test('configDrift: a config from the original version is reported', () => {
 
 test('configDrift follows the forced chat route', () => {
   const agent = current()
-  assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored'])
+  assert.deepEqual(configDrift(agent, () => 'classic').changed.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-1214-unrestricted', 'deepseek-v4-1-flash-uncensored'])
 })
 
 test('the old model id still works after its display name changes', () => {

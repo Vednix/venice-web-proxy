@@ -28,7 +28,10 @@
  * model is the API price, not a web charge.
  *
  * The credit-billed DeepSeek 1214 Unrestricted is separate from both DeepSeek
- * 1214 and the older Unrestricted model. It is pinned to the classic route.
+ * 1214 and the older Unrestricted model. Its id is in the web app's agent
+ * model options and the agent route answers as itself (checked 2026-12-26),
+ * so it uses that route like DeepSeek 1214; the classic route reads only
+ * about 38k tokens of it (`classicWindow`).
  *
  * `reasoning: true` marks models that emit reasoning deltas. `context`/`output`
  * are the web catalogue limits, used to build the OpenCode model config.
@@ -41,10 +44,12 @@
  * route, where all of them were DeepSeek V4.1 Flash Uncensored.
  *
  * `route` is the chat route (docs/PROTOCOL.md §2d). The agent route
- * (`/agents/ad-hoc`) runs only the three models marked `route: 'agent'`; for
- * every other id it silently answers with DeepSeek V4.1 Flash Uncensored (24 of the 27
- * models then listed, measured 2026-11-25 from the stream's `model_id`), so those use the
- * classic route (`/api/inference/chat`), which serves the model asked for.
+ * (`/agents/ad-hoc`) runs the models marked `route: 'agent'`; for every other
+ * id it silently answers with DeepSeek V4.1 Flash Uncensored (24 of the 27
+ * models then listed, measured 2026-11-25 from the stream's `model_id`; the
+ * credit-billed 1214 Unrestricted joined the agent picker later and answers
+ * as itself), so those use the classic route (`/api/inference/chat`), which
+ * serves the model asked for.
  *
  * `window` is the prompt the classic route really reads, measured with markers
  * every ~5k tokens in a 355k-token prompt: past it the route drops the START of
@@ -100,7 +105,7 @@ export const MODELS = {
   // the agent route runs 1214 under the old id (the web app's agent picker,
   // 2026-12-20): sent as `deepseek-v4-1-flash-1214` it answers with Uncensored
   'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 600000, output: 131072, reasoning: true, vision: true },
-  'deepseek-v4-1-flash-1214-unrestricted': { name: 'DeepSeek V4.1 Flash 1214 Unrestricted (credits)', route: 'classic', context: 1000000, window: 38000, output: 131072, reasoning: true, vision: true, usesCredits: true },
+  'deepseek-v4-1-flash-1214-unrestricted': { name: 'DeepSeek V4.1 Flash 1214 Unrestricted (credits)', route: 'agent', context: 1000000, window: 580000, classicWindow: 38000, output: 131072, reasoning: true, vision: true, usesCredits: true },
   'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 140000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
@@ -140,7 +145,7 @@ export const MODELS = {
  */
 export function routeFor(id, override = 'auto') {
   // a route variant exists to pick its route; the override does not move it
-  if (MODELS[id]?.upstream || MODELS[id]?.usesCredits) return MODELS[id].route
+  if (MODELS[id]?.upstream) return MODELS[id].route
   if (override === 'agent' || override === 'classic') return override
   return MODELS[id]?.route === 'agent' ? 'agent' : 'classic'
 }

@@ -37,13 +37,18 @@ const PONG = [
   '',
 ].join('\n')
 
-test('routes: only the three models the agent route runs stay on it', () => {
+test('routes: only the models the agent route runs stay on it', () => {
   const agent = Object.keys(MODELS).filter((id) => routeFor(id) === 'agent')
-  assert.deepEqual(agent.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
+  assert.deepEqual(agent.sort(), ['deepseek-v4-1-flash-1214', 'deepseek-v4-1-flash-1214-unrestricted', 'deepseek-v4-1-flash-uncensored', 'z-ai-glm-5-3-flash'])
   assert.equal(routeFor('qwen3-5-35b-a3b'), 'classic')
   assert.equal(routeFor('qwen3-5-35b-a3b', 'agent'), 'agent')
   assert.equal(routeFor('deepseek-v4-1-flash-1214', 'classic'), 'classic')
   assert.equal(routeFor('deepseek-v4-1-flash-1214', 'auto'), 'agent')
+  // the credit-billed 1214 Unrestricted defaults to the agent route (it
+  // answers as itself there) and takes the forced classic route like them
+  assert.equal(routeFor('deepseek-v4-1-flash-1214-unrestricted'), 'agent')
+  assert.equal(routeFor('deepseek-v4-1-flash-1214-unrestricted', 'classic'), 'classic')
+  assert.equal(routeFor('deepseek-v4-1-flash-1214-unrestricted', 'agent'), 'agent')
   assert.equal(CLASSIC_PATH, '/api/inference/chat')
 })
 
