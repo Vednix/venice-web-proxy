@@ -43,6 +43,32 @@ async function drain(generator) {
 const mapping = { emulatedTools: true, request: { modelId: 'm' } }
 const chunk = (delta) => ({ delta })
 
+test('1214 Unrestricted credit and plan checks run before inference', async (t) => {
+  const key = 'VENICE_WEB_ENABLE_1214_UNRESTRICTED'
+  const saved = process.env[key]
+  t.after(() => {
+    if (saved === undefined) delete process.env[key]
+    else process.env[key] = saved
+  })
+  const input = { model: 'deepseek-v4-1-flash-1214-unrestricted' }
+  delete process.env[key]
+  const disabled = await chatTurn([], { input })
+  assert.equal(disabled.status, 403)
+  assert.equal(disabled.last.error.code, 'credit_model_disabled')
+  assert.equal(disabled.requests.length, 0)
+
+  process.env[key] = '1'
+  for (const [plan, code] of [[{ pro: false }, 'pro_only_model'], [{ pro: null }, 'pro_plan_unconfirmed']]) {
+    const refused = await chatTurn([], { input, plan })
+    assert.equal(refused.status, 403)
+    assert.equal(refused.last.error.code, code)
+    assert.equal(refused.requests.length, 0)
+  }
+  const attempted = await chatTurn([402], { input })
+  assert.equal(attempted.status, 402)
+  assert.equal(attempted.requests[0].modelId, input.model)
+})
+
 // Exercise the HTTP handler without opening a socket or loading a session.
 async function chatTurn(events, { stream = false, input = {}, plan, ...options } = {}) {
   const requests = []

@@ -140,7 +140,7 @@ test('GET /v1/images/models answers the catalogue; /v1/models keeps its contract
     assert.deepEqual(images, JSON.parse(JSON.stringify(imageModelCatalog(images.route))))
     const models = await (await fetch(`${base}/v1/models`)).json()
     assert.equal(models.object, 'list')
-    assert.deepEqual(models.data.map((model) => model.id), Object.keys(MODELS))
+    assert.deepEqual(models.data.map((model) => model.id), Object.keys(MODELS).filter((id) => !MODELS[id].usesCredits))
     for (const model of models.data) {
       assert.deepEqual(Object.keys(model).sort(), ['architecture', 'capabilities', 'context_length', 'created', 'id', 'max_output_tokens', 'name', 'object', 'owned_by', 'pro_only', 'supported_parameters'])
       assert.equal(model.capabilities.reasoning, MODELS[model.id].reasoning)

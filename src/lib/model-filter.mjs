@@ -12,7 +12,7 @@
  * provider): a request naming a selection-hidden model is still served, so an
  * app that remembers one keeps working. The Venice plan is separate: on a
  * free account the proxy also hides Pro-only models and refuses requests for
- * them (server.mjs `proOnlyGate`); an unknown plan hides nothing. Pure.
+ * them. The credit-billed entry also requires opt-in and a confirmed Pro plan.
  */
 import { EDIT_MODELS, IMAGE_MODELS, MODELS, MODEL_ALIASES, proOnly, routeFor, windowFor } from './models.mjs'
 
@@ -26,7 +26,15 @@ export function readsTokens(id, chatRoute = 'auto') {
   return windowFor(model, routeFor(id, chatRoute)) ?? model.context
 }
 
-export const longContextModels = (chatRoute = 'auto') => Object.keys(MODELS).filter((id) => readsTokens(id, chatRoute) >= LONG_CONTEXT_TOKENS)
+export function creditModelEnabled(env = process.env) {
+  return env.VENICE_WEB_ENABLE_1214_UNRESTRICTED === '1'
+}
+
+function enabledTextModels(env) {
+  return Object.keys(MODELS).filter((id) => !MODELS[id].usesCredits || creditModelEnabled(env))
+}
+
+export const longContextModels = (chatRoute = 'auto', env = process.env) => enabledTextModels(env).filter((id) => readsTokens(id, chatRoute) >= LONG_CONTEXT_TOKENS)
 
 export const imageModelIds = () => [...Object.keys(IMAGE_MODELS), ...Object.keys(EDIT_MODELS)]
 
@@ -55,8 +63,8 @@ export function parseSelection(value, all, { long = [] } = {}) {
 
 /** The text model ids to list. */
 export function visibleTextModels(env = process.env, chatRoute = 'auto') {
-  const all = Object.keys(MODELS)
-  return parseSelection(env.VENICE_WEB_MODELS, all, { long: longContextModels(chatRoute) }).ids ?? all
+  const all = enabledTextModels(env)
+  return parseSelection(env.VENICE_WEB_MODELS, all, { long: longContextModels(chatRoute, env) }).ids ?? all
 }
 
 /** The image model ids (generation and editing) to list. */
@@ -70,10 +78,11 @@ export function excludeProOnly(ids) {
   return ids.filter((id) => !proOnly(id))
 }
 
-/** The text model ids to list for `plan` (`{ pro }` from plan.mjs; null/unknown lists all). */
+/** A credit-billed model is listed only when enabled and Pro is confirmed. */
 export function planVisibleTextModels(env = process.env, chatRoute = 'auto', plan = null) {
   const ids = visibleTextModels(env, chatRoute)
-  return plan?.pro === false ? excludeProOnly(ids) : ids
+  if (plan?.pro === false) return excludeProOnly(ids)
+  return plan?.pro === true ? ids : ids.filter((id) => !MODELS[id].usesCredits)
 }
 
 /** The image model ids to list for `plan`. */

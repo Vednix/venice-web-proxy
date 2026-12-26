@@ -1,8 +1,7 @@
 /**
- * Models that venice.ai serves over the web on every plan, i.e. the models the
- * web catalogue flags as `usesCredits: false`. A Pro/Max subscription is
- * unlimited for these in the web chat, and the web inference endpoint does not
- * bill them to the API balance - which is the whole point of this proxy.
+ * Models that venice.ai serves over the web. The main catalogue is curated
+ * around models included in a subscription. Explicitly supported models
+ * that use credits are labelled and require operator opt-in.
  *
  * Catalogue read again 2026-12-20 (Pro session, web model picker): Venice
  * replaced DeepSeek V4.1 Flash 1017 (`deepseek-v4-1-flash`, gone from the
@@ -22,15 +21,14 @@
  * the picker on a free account). The other free text models kept their
  * catalogue context, output, vision and reasoning flags.
  *
- * `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash` (1017) are Pro-only and, like
- * every model here, `usesCredits: false` in `GET /api/app/models` (read live
+ * `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash` (1017) were Pro-only and
+ * `usesCredits: false` in `GET /api/app/models` (read live
  * from a Pro session on 2026-11-25; an earlier read had them `true`). Both
  * answer on the web endpoint. The `pricing` block the catalogue shows on every
  * model is the API price, not a web charge.
  *
- * Models that DO cost credits are deliberately left out: on the agent endpoint
- * Venice may silently route them to a free model anyway, so advertising them
- * would be misleading.
+ * The credit-billed DeepSeek 1214 Unrestricted is separate from both DeepSeek
+ * 1214 and the older Unrestricted model. It is pinned to the classic route.
  *
  * `reasoning: true` marks models that emit reasoning deltas. `context`/`output`
  * are the web catalogue limits, used to build the OpenCode model config.
@@ -102,6 +100,7 @@ export const MODELS = {
   // the agent route runs 1214 under the old id (the web app's agent picker,
   // 2026-12-20): sent as `deepseek-v4-1-flash-1214` it answers with Uncensored
   'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 600000, output: 131072, reasoning: true, vision: true },
+  'deepseek-v4-1-flash-1214-unrestricted': { name: 'DeepSeek V4.1 Flash 1214 Unrestricted (credits)', route: 'classic', context: 1000000, window: 40000, output: 131072, reasoning: true, vision: true, usesCredits: true },
   'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 140000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },
@@ -141,7 +140,7 @@ export const MODELS = {
  */
 export function routeFor(id, override = 'auto') {
   // a route variant exists to pick its route; the override does not move it
-  if (MODELS[id]?.upstream) return MODELS[id].route
+  if (MODELS[id]?.upstream || MODELS[id]?.usesCredits) return MODELS[id].route
   if (override === 'agent' || override === 'classic') return override
   return MODELS[id]?.route === 'agent' ? 'agent' : 'classic'
 }
@@ -160,10 +159,12 @@ export const upstreamId = (id, route) => (route === 'agent' && MODELS[id]?.agent
  * Models the web catalogue (`GET /api/app/models`) flags `proOnly: true`, read
  * 2026-12-20. A free account has the others: on the agent route only
  * `deepseek-v4-1-flash-uncensored`, and `z-image-turbo` for pictures; both edit
- * models are free. Keyed by the id Venice gets (`upstreamId()`).
+ * models are free. The opt-in credit model also requires Pro in this proxy.
+ * Keyed by the id Venice gets (`upstreamId()`).
  */
 export const PRO_ONLY_MODELS = new Set([
   'deepseek-v4-1-flash-1214',
+  'deepseek-v4-1-flash-1214-unrestricted',
   'z-ai-glm-5-3-flash',
   'qwen-3-8-27b',
   'qwen3-6-27b',

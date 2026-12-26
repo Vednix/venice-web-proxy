@@ -54,7 +54,7 @@ import {
 } from './classic.mjs'
 import { debugRaw, excerpt, log, preview, warn } from './log.mjs'
 import { deepStripNulls, repairJsonControlChars } from './sanitize.mjs'
-import { planVisibleImageModels, planVisibleTextModels } from './model-filter.mjs'
+import { creditModelEnabled, planVisibleImageModels, planVisibleTextModels } from './model-filter.mjs'
 import { AGENT_IMAGE_PATH, INFERENCE_PATH, SignInError, UpstreamUnavailableError, accountPlan, accountProblem, loadSession, probeAccount, resetSessionCache, upstreamChat, upstreamFailure } from './venice.mjs'
 import {
   ImageRequestError,
@@ -207,6 +207,7 @@ export function modelList(env = process.env, plan = null) {
           context_length: windowFor(model, route) ?? model.context,
           max_output_tokens: model.output,
           pro_only: proOnly(id),
+          ...(model.usesCredits ? { uses_credits: true } : {}),
           capabilities: { tools: true, reasoning: !!model.reasoning, vision: !!model.vision, documents: model.documents !== false },
           architecture: { input_modalities: input, output_modalities: ['text'] },
           // the agent route ignores temperature, top_p and max_tokens (docs/PROTOCOL.md §2d)
@@ -476,7 +477,8 @@ async function readDocuments(files, signal) {
  * the reply: the judge can only add a retry, never block an answer.
  */
 async function askJudge(body, message, signal, original) {
-  const model = judgeModel || body.model
+  const selected = resolveModelId(judgeModel || body.model)
+  const model = MODELS[selected]?.usesCredits ? DEFAULT_MODEL : selected
   const timeout = AbortSignal.timeout(judgeTimeoutMs)
   const route = routeFor(model, chatRoute)
   try {
@@ -1112,6 +1114,9 @@ async function handleChat(req, res, chat, planNow = currentPlan) {
   let body = await readJson(req)
   const requested = body.model
   body.model = resolveModelId(body.model)
+  if (MODELS[body.model]?.usesCredits && !creditModelEnabled()) {
+    return openaiError(res, 403, `${body.model} uses Venice credits. Enable it with VENICE_WEB_ENABLE_1214_UNRESTRICTED=1.`, 'permission_error', 'credit_model_disabled')
+  }
   // VENICE_WEB_SYSTEM_PROMPT(_<MODEL>): only for requests without a system prompt of their own
   // a model that ignores system prompts gets none (MODELS[id].systemPrompt === false)
   const configured = followsSystemPrompt(body.model)
@@ -1168,7 +1173,11 @@ async function handleChat(req, res, chat, planNow = currentPlan) {
     `-> ${body.model} (${mapping.route}) • ${body.messages?.length ?? 0} msgs • ${names.length} tools${names.length ? ` [${names.join(',')}]` : ''}${mapping.images.length ? ` • ${mapping.images.length} image(s)` : ''}${mapping.files.length ? ` • ${mapping.files.length} file(s)${logContent ? ` [${mapping.files.map((file) => file.filename).join(',')}]` : ''}` : ''} • stream=${body.stream !== false}`,
   )
 
-  const gate = proOnlyGate(body.model, await planNow())
+  const plan = await planNow()
+  if (MODELS[body.model]?.usesCredits && plan?.pro !== true && plan?.pro !== false) {
+    return openaiError(res, 403, 'This credit-billed model requires a confirmed Venice Pro plan.', 'permission_error', 'pro_plan_unconfirmed')
+  }
+  const gate = proOnlyGate(body.model, plan)
   if (gate) return openaiError(res, 403, gate, 'permission_error', 'pro_only_model')
 
   const abort = new AbortController()

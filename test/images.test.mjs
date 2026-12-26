@@ -144,6 +144,7 @@ test('vision is advertised only where the model itself read the picture', () => 
   assert.deepEqual(vision.sort(), [
     'deepseek-v4-1-flash-1214',
     'deepseek-v4-1-flash-1214-classic',
+    'deepseek-v4-1-flash-1214-unrestricted',
     'deepseek-v4-1-flash-uncensored',
     'e2ee-qwen3-vl-30b-a3b-p',
     'google-gemma-4-26b-a4b-it',
