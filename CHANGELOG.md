@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.2.3 - 2026-12-26
+
+- **DeepSeek 1214 Unrestricted route correction.** The 0.2.2 release put this
+  credit-billed model on the classic route with a 38000-token window. Venice's
+  agent route also serves this exact ID (it is in the agent model options):
+  both synthetic markers survived at 640054 estimated tokens there, against
+  38054 on the classic route, where the opening marker was already gone at
+  40054. The default route is now agent with a conservative 580000-token
+  window (the DeepSeek 1214 value); the classic route keeps its measured
+  38000-token `classicWindow`. IDs, aliases, credit opt-in and the Pro gate
+  are unchanged, and a forced classic route now advertises 38000.
+
 ## 0.2.2 - 2026-12-26
 
 - **DeepSeek V4.1 Flash 1214 Unrestricted.** Add the distinct credit-billed

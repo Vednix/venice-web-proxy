@@ -60,7 +60,7 @@
  * Models without `window` read their whole catalogue context (checked up to
  * ~355k tokens).
  *
- * On the three agent-route models `window` is the agent route's limit, which
+ * On agent-route models `window` is the agent route's limit, which
  * is not truncation but **compaction** (measured 2026-11-25 with the same
  * markers plus a record quoted word for word, up to and past the catalogue
  * context): once Venice's own estimate of the prompt (characters / 3.2) passes
