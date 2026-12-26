@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-26
+
+- **DeepSeek V4.1 Flash 1214 Unrestricted.** Add the distinct credit-billed
+  model on the classic route. Enable it with
+  `VENICE_WEB_ENABLE_1214_UNRESTRICTED=1` on a confirmed Pro account. Existing
+  DeepSeek IDs, aliases and defaults are unchanged.
+  The configured window is 38000 tokens, based on a 38054-token marker test;
+  vision, reasoning and an emulated tool call were verified on the same ID.
+
 ## 0.2.1 - 2026-12-25
 
 - **Pro account validation.** Document live checks through the proxy, including

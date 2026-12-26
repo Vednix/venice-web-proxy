@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 import { apiKey, chatRoute, opencodeConfig, port, providerID } from './lib/config.mjs'
 import { DEFAULT_MODEL, DEFAULT_SMALL_MODEL, MODEL_ALIASES, MODELS, openCodeModel, routeFor } from './lib/models.mjs'
 import { log, warn } from './lib/log.mjs'
-import { visibleTextModels } from './lib/model-filter.mjs'
+import { planVisibleTextModels } from './lib/model-filter.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, fallback) => {
@@ -106,7 +106,7 @@ if (args.includes('--remove')) {
   config.provider ??= {}
   const baseURL = providerBaseURL(config.provider[providerID]?.options?.baseURL, flag('base-url'))
   const key = providerApiKey(config.provider[providerID]?.options?.apiKey, flag('api-key'))
-  const visible = await proxyModels(baseURL, key) ?? visibleTextModels(process.env, chatRoute)
+  const visible = await proxyModels(baseURL, key) ?? planVisibleTextModels(process.env, chatRoute)
   if (!visible.length) warn('no model is listed (VENICE_WEB_MODELS=none): OpenCode gets the provider without models')
   config.provider[providerID] = {
     name: 'Venice Web (unlimited)',

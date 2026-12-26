@@ -10,7 +10,7 @@ OpenCode, Codex         (your computer           (your account,
                          or your server)          unlimited models)
 ```
 
-- 27 free text models (DeepSeek, GLM, Qwen, Gemma, NVIDIA Nemotron and more) and 7 free image models.
+- Text, image generation and editing models from the Venice web catalogue; availability follows the account plan. DeepSeek 1214 Unrestricted is an optional, credit-billed text model.
 - Agents work: tool calls, images and documents (PDF, Word, Excel, text) go through.
 - Your Venice password is never stored; the proxy keeps only your login cookie, on your machine.
 
@@ -150,7 +150,7 @@ wire_api = "chat"
 | Pictures and screenshots | `qwen3-vl-235b-a22b` | ~40k tokens |
 | Quick short tasks | `qwen3-coder-480b-a35b-instruct-turbo` | ~40k tokens |
 
-Most other models read only about 40k tokens (a long conversation gets cut from the start), so for long work stay with the first three. Every model, the measured limits and what "route" means: [docs/MODELS.md](docs/MODELS.md). `deepseek-v4-1-flash-1214` and `z-ai-glm-5-3-flash` are free on Pro in the website's model picker even though Venice's catalogue marks them as billed: watch your credit balance the first time.
+Most other models read only about 40k tokens. See [the model guide](docs/MODELS.md) for measured limits, plan availability and the distinction between the 1214 models. DeepSeek 1214 Unrestricted uses credits and requires [explicit opt-in](docs/REFERENCE.md#configuration) and a confirmed Pro account.
 
 Too many models in your app's list? Menu → *Choose which models your apps see*: all of them (the default), only the ones that read long prompts, or a few you pick, for text and image models separately.
 

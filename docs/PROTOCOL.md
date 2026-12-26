@@ -609,7 +609,7 @@ Edits on the Studio page use `POST /api/inference/multi-edit` (multipart: the fi
 
 ## 6. Free-model catalogue
 
-`src/lib/models.mjs` mirrors the web catalogue entries flagged `usesCredits: false`, plus the measured `route`, `window` and `vision` of each (§2d). The web app fetches that list from `GET /api/app/models` and `GET /api/v2/agents/configuration_options` with the same session; both are useful if you want to regenerate the list automatically (the proxy currently ships a static copy so it works offline and with a dead session).
+`src/lib/models.mjs` curates the web catalogue and stores the measured `route`, `window` and `vision` of each model (§2d). DeepSeek 1214 Unrestricted is a distinct `usesCredits: true` entry. On the classic route, Venice reported that exact ID in `servingModelId` for text, images and the emulated-tools response. This route stays fixed even when a global route override is set. The web app reads its catalogues from `GET /api/app/models` and `GET /api/v2/agents/configuration_options`.
 
 ## 7. Version pins
 

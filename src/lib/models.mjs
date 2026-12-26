@@ -100,7 +100,7 @@ export const MODELS = {
   // the agent route runs 1214 under the old id (the web app's agent picker,
   // 2026-12-20): sent as `deepseek-v4-1-flash-1214` it answers with Uncensored
   'deepseek-v4-1-flash-1214': { name: 'DeepSeek V4.1 Flash 1214 (web)', route: 'agent', agentUpstream: 'deepseek-v4-1-flash', context: 1000000, window: 580000, classicWindow: 600000, output: 131072, reasoning: true, vision: true },
-  'deepseek-v4-1-flash-1214-unrestricted': { name: 'DeepSeek V4.1 Flash 1214 Unrestricted (credits)', route: 'classic', context: 1000000, window: 40000, output: 131072, reasoning: true, vision: true, usesCredits: true },
+  'deepseek-v4-1-flash-1214-unrestricted': { name: 'DeepSeek V4.1 Flash 1214 Unrestricted (credits)', route: 'classic', context: 1000000, window: 38000, output: 131072, reasoning: true, vision: true, usesCredits: true },
   'qwen-3-8-27b': { name: 'Qwen 3.8 27B (web)', context: 262144, window: 140000, output: 65536, reasoning: true, vision: true },
   'qwen3-6-27b': { name: 'Qwen 3.6 27B (web)', context: 256000, window: 40000, output: 65536, reasoning: true, vision: true },
   'qwen3-5-35b-a3b': { name: 'Qwen 3.5 35B A3B (web)', context: 256000, window: 40000, output: 16384, reasoning: true, vision: true },

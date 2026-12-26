@@ -2,7 +2,7 @@
 
 What each free web model really does through this proxy. The first measurements were on 2026-11-25/26; context was checked again across the catalogue on 2026-12-20 and the catalogue itself re-read on 2026-12-25. The README has the short version.
 
-Only models the web catalogue marks as free (`usesCredits: false`) are exposed - picking a credit-billed model through this proxy would silently spend your API balance, so they are left out on purpose. Two exceptions, `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash-1214`: the catalogue flags them as billed, but the web model picker shows them to Pro accounts with no pay-per-use price (checked 2026-11-25). Keep an eye on your credit balance the first time you use them.
+The default catalogue is built around models included in the web subscription. `z-ai-glm-5-3-flash` and `deepseek-v4-1-flash-1214` are historical exceptions: the catalogue marks them as credit-billed, although the Pro picker was previously seen without a pay-per-use price. `deepseek-v4-1-flash-1214-unrestricted` is a separately billed opt-in model. Set `VENICE_WEB_ENABLE_1214_UNRESTRICTED=1` and restart the proxy to enable it for a confirmed Pro account. It is labelled `(credits)` and is never selected by default.
 
 | Family | Model ids |
 | --- | --- |
@@ -41,7 +41,7 @@ All text model ids take tool calls and documents (PDF, .md, office files). The t
 
 **Catalogue update, 2026-12-25.** Nemotron 3 Ultra disappeared (its old ID now points to Nemotron 3.5 Lightning), and `krea-2-turbo` left the proxy's free image catalogue after Venice marked it `usesCredits: true`. The Pro-only `e2ee-qwen3-8-27b` returned to the web catalogue (262144 context, 8192 output, vision), but its proxy alias stays in place until the original upstream ID can be retested. Venice advertises vision for `venice-uncensored-role-play`; a Pro test confirmed it described the image with its own serving ID, and the proxy now advertises image input for it.
 
-**Unrestricted names, same IDs.** The web picker shows DeepSeek V4.1 Flash Unrestricted and Venice Unrestricted 1.2, while the backend keeps `deepseek-v4-1-flash-uncensored` and `venice-uncensored-1-2`. The proxy uses the Unrestricted wording for these models and related text and edit labels. Existing IDs and aliases keep working. `deepseek-v4-1-flash-1214-unrestricted` is a separate credit-billed model and is not included. Run the sync command to refresh the names in an existing OpenCode config.
+**Unrestricted names, distinct IDs.** The web picker calls the older `deepseek-v4-1-flash-uncensored` DeepSeek V4.1 Flash Unrestricted. The newer `deepseek-v4-1-flash-1214-unrestricted` is a different model from both that older edition and the regular `deepseek-v4-1-flash-1214`. The proxy leaves the existing IDs and aliases intact. The new credit-billed ID is pinned to the classic route. Run the sync command after enabling it to refresh an existing OpenCode config.
 
 **Which route a model uses.** Venice has two chat routes. The agent route (the web app's agentic chat) really runs only `deepseek-v4-1-flash-uncensored`, `deepseek-v4-1-flash-1214` and `z-ai-glm-5-3-flash`; asked for any other model it quietly answers with DeepSeek V4.1 Flash Uncensored. Every other model therefore goes through the classic route (the web app's ordinary chat), which serves the model you picked. The proxy logs a warning whenever Venice says it answered with a different model. `VENICE_WEB_CHAT_ROUTE=agent` or `classic` forces one route for all models. Measurements: [docs/PROTOCOL.md §2d](PROTOCOL.md).
 
@@ -72,6 +72,7 @@ The proxy rechecks the plan at the end of a confirmed paid period, or every five
 | --- | --- | --- | --- | --- | --- | --- |
 | `deepseek-v4-1-flash-uncensored` | agent | 300000 | 131072 | yes | yes | Free |
 | `deepseek-v4-1-flash-1214` | agent | 580000 | 131072 | yes | yes | Pro |
+| `deepseek-v4-1-flash-1214-unrestricted` | classic | 38000 | 131072 | yes | yes | Pro + credit opt-in |
 | `qwen-3-8-27b` | classic | 140000 | 65536 | yes | yes | Pro |
 | `qwen3-6-27b` | classic | 40000 | 65536 | yes | yes | Pro |
 | `qwen3-5-35b-a3b` | classic | 40000 | 16384 | yes | yes | Pro |
@@ -149,6 +150,13 @@ All 21 models in the table answered the short arithmetic prompt correctly and re
 | `e2ee-qwen3-vl-30b-a3b-p` | classic | 11695 | 0 | passed |
 
 The 600-line output test completed with the final marker and 3454 estimated visible output tokens on `venice-uncensored-1-2`, `nvidia-nemotron-3-5-lightning-30b-a3b`, `qwen3-coder-480b-a35b-instruct-turbo` and `deepseek-v4-1-flash-uncensored`. Asked for 1600 lines, Venice 1.2 returned 910 matching lines (5233 estimated output tokens) without the final marker. A separate high-effort request to Qwen3 VL 235B still returned zero reasoning tokens; the proxy leaves its reasoning flag off. Neither the output samples nor the context probes establish exact cutoffs. All six generators and both editors returned PNGs; see [image generation and editing](IMAGES.md) for the dimensions.
+
+### DeepSeek 1214 Unrestricted (Pro, 2026-12-26)
+
+- **Route and identity:** the classic route reported `deepseek-v4-1-flash-1214-unrestricted` as the serving ID in every probe. Existing 1214 and older Unrestricted IDs were not remapped. Venice marks this model `usesCredits: true`; the proxy does not assume that Pro includes free inference for it.
+- **Context:** Venice advertises 1000000 tokens. Both synthetic markers survived at 30054, 35054 (twice) and 38054 estimated input tokens. At 40041, the reply retained the middle marker and missed the opening marker (HTTP 200). These are observations with the proxy's estimator, not a universal truncation threshold. The catalogue publishes a 38000-token window for compaction.
+- **Output:** Venice advertises 131072 tokens. For the same 1600-line task, `max_tokens: 8192` returned 1365 consecutive matching lines (7850 estimated output tokens), without the closing marker. `max_tokens: 12000` returned all 1600 lines and the marker (9204 estimated output tokens). Neither run establishes the upstream ceiling. As for other models, the OpenCode sync reserves at most a fifth of the configured context window for output.
+- **Reasoning, vision and tools:** the same arithmetic prompt returned zero estimated reasoning tokens on `low` and 19 on `high`. The model identified both shapes and colours in an attached PNG without substitution. It also returned the requested synthetic tool call and argument; no tool action was executed. The classic route treats reasoning as on/off, not as a measured difference between medium and high.
 
 ### System prompts
 
