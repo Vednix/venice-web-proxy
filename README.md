@@ -10,7 +10,7 @@ OpenCode, Codex         (your computer           (your account,
                          or your server)          unlimited models)
 ```
 
-- Text, image generation and editing models from the Venice web catalogue; availability follows the account plan. DeepSeek 1214 Unrestricted is an optional, credit-billed text model.
+- Text, image generation and editing models from the Venice web catalogue; availability follows the account plan. DeepSeek 1214 Unrestricted is a Pro text model on the agent route.
 - Agents work: tool calls, images and documents (PDF, Word, Excel, text) go through.
 - Your Venice password is never stored; the proxy keeps only your login cookie, on your machine.
 
@@ -150,7 +150,7 @@ wire_api = "chat"
 | Pictures and screenshots | `qwen3-vl-235b-a22b` | ~40k tokens |
 | Quick short tasks | `qwen3-coder-480b-a35b-instruct-turbo` | ~40k tokens |
 
-Most other models read only about 40k tokens. See [the model guide](docs/MODELS.md) for measured limits, plan availability and the distinction between the 1214 models. DeepSeek 1214 Unrestricted uses credits and requires [explicit opt-in](docs/REFERENCE.md#configuration) and a confirmed Pro account.
+Most other models read only about 40k tokens. See [the model guide](docs/MODELS.md) for measured limits, plan availability and the distinction between the 1214 models. DeepSeek 1214 Unrestricted needs a Pro account; on the classic route it reads only about 38k tokens, so use its default agent route for long work.
 
 Too many models in your app's list? Menu → *Choose which models your apps see*: all of them (the default), only the ones that read long prompts, or a few you pick, for text and image models separately.
 

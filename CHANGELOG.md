@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.2.4 - 2026-12-26
+
+- **DeepSeek 1214 Unrestricted is free on the web catalogue again.** Venice
+  flagged it `usesCredits: true` on 2026-12-26 and `false` on 2026-12-27
+  (all three web catalogue endpoints; the `pricing` block is the API price).
+  The credit opt-in from 0.2.2 is gone: it is a normal Pro-only model,
+  listed by default for Pro accounts after the update and a sync, with no
+  setting to change. The agent route and the 580000/38000 windows from
+  0.2.3 are unchanged.
+
 ## 0.2.3 - 2026-12-26
 
 - **DeepSeek 1214 Unrestricted route correction.** The 0.2.2 release put this

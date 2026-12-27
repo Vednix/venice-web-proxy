@@ -18,7 +18,7 @@ import { MODELS, proOnly } from '../src/lib/models.mjs'
 import { modelList } from '../src/lib/server.mjs'
 
 const syncScript = fileURLToPath(new URL('../src/sync.mjs', import.meta.url))
-const all = Object.keys(MODELS).filter((id) => !MODELS[id].usesCredits)
+const all = Object.keys(MODELS)
 
 test('long: the models that really read a long prompt', () => {
   const long = longContextModels()
@@ -80,17 +80,17 @@ test('/v1/models and /v1/images/models list only the chosen models', () => {
   assert.equal(visibleTextModels({ VENICE_WEB_MODELS: 'long' }).length, longContextModels().length)
 })
 
-test('1214 Unrestricted needs explicit credit opt-in and a confirmed Pro plan to be advertised', () => {
+test('DeepSeek 1214 Unrestricted is a normal Pro-only model (web catalogue: usesCredits false)', () => {
   const id = 'deepseek-v4-1-flash-1214-unrestricted'
-  const enabled = { VENICE_WEB_ENABLE_1214_UNRESTRICTED: '1' }
-  for (const plan of [null, { pro: false }, { error: 'upstream_error' }]) {
-    assert.equal(modelList(enabled, plan).data.some((m) => m.id === id), false)
+  for (const plan of [null, { pro: true }, { error: 'upstream_error' }]) {
+    assert.equal(modelList({}, plan).data.some((m) => m.id === id), true)
   }
-  assert.equal(modelList({}, { pro: true }).data.some((m) => m.id === id), false)
-  assert.equal(modelList({ ...enabled, VENICE_WEB_MODELS: 'none' }, { pro: true }).data.length, 0)
-  const entry = modelList(enabled, { pro: true }).data.find((m) => m.id === id)
-  assert.equal(entry.uses_credits, true)
+  assert.equal(modelList({}, { pro: false }).data.some((m) => m.id === id), false)
+  assert.equal(modelList({ VENICE_WEB_MODELS: 'none' }, { pro: true }).data.length, 0)
+  const entry = modelList({}, { pro: true }).data.find((m) => m.id === id)
+  assert.equal(entry.uses_credits, undefined)
   assert.equal(entry.pro_only, true)
+  assert.equal(entry.context_length, 580000)
 })
 
 test('updateEnvText: replaces in place, appends, removes, keeps the rest', () => {

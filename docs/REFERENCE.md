@@ -17,7 +17,7 @@ The proxy exposes:
 | Route | Purpose |
 | --- | --- |
 | `GET /health` | liveness + signed-in account (without the API key: only whether it is up); `?check=venice` also asks Venice whether the login works and reads the account's plan (`venice.plan`) |
-| `GET /v1/models` | the web models enabled on this proxy. Entries add `context_length`, `max_output_tokens`, `capabilities`, `architecture.input_modalities`, `pro_only` and `supported_parameters` to OpenAI's fields. For the opt-in credit-billed model, `uses_credits: true` marks the entry. A Free plan omits Pro-only models and requests for them return `403 pro_only_model`. An unreadable plan leaves the standard catalogue available but hides and blocks the opt-in credit model |
+| `GET /v1/models` | the web models enabled on this proxy. Entries add `context_length`, `max_output_tokens`, `capabilities`, `architecture.input_modalities`, `pro_only` and `supported_parameters` to OpenAI's fields. A Free plan omits Pro-only models and requests for them return `403 pro_only_model`. An unreadable plan leaves the catalogue available (Venice has the last word) |
 | `POST /v1/chat/completions` | streaming and non-streaming chat, with tool emulation |
 | `POST /v1/images/generations`, `/v1/images/edits`, `GET /v1/images/models` | [image generation and editing](IMAGES.md) |
 | `GET /v1/usage` | pictures this proxy made today, plus `account` (Venice plan: `plan`, `pro`, `subscription` with `expires_at` and `payment_failed`) and `venice_limits` (what Venice says is left on the account: `chat`, `conversation`, `image`, `inpaint`, `scrape`, each `remaining` and `resets_at`), re-read at the paid period's end, or every five minutes while free, in grace or unknown |
@@ -81,7 +81,6 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_JUDGE` | on | `0` turns off the judge that checks whether a turn may end |
 | `VENICE_WEB_JUDGE_MODEL` | `deepseek-v4-1-flash-uncensored` | model for the judge (empty: the request's own model) |
 | `VENICE_WEB_MODELS` | `all` | text models listed in `/v1/models` and written by the sync: `all`, `long` (the ones that read 100k+ tokens), `none`, or ids separated by commas (`long` may be one of them); hidden models still answer when asked for by name |
-| `VENICE_WEB_ENABLE_1214_UNRESTRICTED` | unset | Set to `1` to enable `deepseek-v4-1-flash-1214-unrestricted` on a confirmed Pro account. This model can spend Venice credits. Restart the proxy and rerun sync after changing this setting. When disabled, explicit requests return `403 credit_model_disabled`. When enabled but the plan cannot be confirmed, they return `403 pro_plan_unconfirmed`. |
 | `VENICE_WEB_IMAGE_MODELS` | `all` | image models (generation and editing) listed in `/v1/images/models`: `all`, `none`, or ids |
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
 | `VENICE_WEB_IMAGE_ROUTE` | `studio` | image generation route: `studio` (model settings, the default) or `agent` (Venice's agent; edits always use it) |

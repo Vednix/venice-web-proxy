@@ -80,7 +80,7 @@ test('sync: writes the current models and migrates an old config', () => {
     provider: { 'venice-web': { options: { baseURL: 'http://127.0.0.1:3456/v1' }, models: { 'zai-org-glm-4.6': {} } }, other: { keep: true } },
   })
   const provider = written.provider['venice-web']
-  const included = Object.keys(MODELS).filter((id) => !MODELS[id].usesCredits)
+  const included = Object.keys(MODELS)
   assert.deepEqual(configDrift(provider.models, undefined, included), { missing: [], removed: [], changed: [], hidden: [] })
   assert.equal(provider.options.baseURL, 'http://127.0.0.1:3456/v1')
   assert.equal(written.model, 'venice-web/deepseek-v4-1-flash-uncensored')
