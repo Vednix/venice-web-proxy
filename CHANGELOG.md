@@ -9,11 +9,12 @@
   scripted first attempt at high effort (5/5, against 0/5 at low), and each
   retry replayed its reasoning to the client, so turns looked like they
   kept reconnecting during thinking and exhausted into `502
-  venice_tool_loop`. Its tool turns now run without reasoning, the first
-  native loop already turns reasoning off for the other agent models
+  venice_tool_loop`. Reasoning stays available with tools: the first
+  native loop already turns it off for the remaining attempts
   (`VENICE_WEB_LOOP_REASONING` now defaults to `off`), emulated reasoning
   is buffered and sent once for the accepted attempt, and the anti-native
-  wording after a tool result applies on the agent route for every model.
+  wording now applies on the agent route for every model, first turn
+  included.
 
 ## 0.2.5 - 2026-12-26
 

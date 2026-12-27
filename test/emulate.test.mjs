@@ -119,14 +119,10 @@ test('VENICE_WEB_REASONING forces the mode whatever the request asks', () => {
   assert.equal(forced.request.reasoningMode, 'disabled')
 })
 
-test('toVeniceRequest: 1214 Unrestricted with tools runs without reasoning', () => {
+test('toVeniceRequest: 1214 Unrestricted keeps the requested reasoning with tools (the loop retry turns it off)', () => {
   const tools = [{ type: 'function', function: { name: 'shell', parameters: { type: 'object', properties: { command: { type: 'string' } } } } }]
   const withTools = toVeniceRequest({ model: 'deepseek-v4-1-flash-1214-unrestricted', reasoning_effort: 'high', tools, messages: [{ role: 'user', content: 'hi' }] })
-  assert.equal(withTools.request.reasoningMode, 'disabled')
-  const noTools = toVeniceRequest({ model: 'deepseek-v4-1-flash-1214-unrestricted', reasoning_effort: 'high', messages: [{ role: 'user', content: 'hi' }] })
-  assert.equal(noTools.request.reasoningMode, 'enabled')
-  const other = toVeniceRequest({ model: 'deepseek-v4-1-flash-1214', reasoning_effort: 'high', tools, messages: [{ role: 'user', content: 'hi' }] })
-  assert.equal(other.request.reasoningMode, 'enabled')
+  assert.equal(withTools.request.reasoningMode, 'enabled')
 })
 
 test('textOf flattens content parts and marks images', () => {

@@ -926,10 +926,6 @@ export function toVeniceRequest(body, { reasoning, refused = new Set(), route = 
   if (typeof choice === 'object') choice = choice.function?.name ?? 'auto'
 
   const mode = reasoningMode(body, { force: reasoning })
-  // DeepSeek 1214 Unrestricted with tools and reasoning on looped natively on
-  // every scripted first attempt at high effort and never at low (2026-12-27);
-  // its tool turns run without reasoning. An explicit operator force wins.
-  if (tools.length && !REASONING_MODES.has(reasoning) && body.model === 'deepseek-v4-1-flash-1214-unrestricted') mode.reasoningMode = 'disabled'
   let repeated = null
   if (tools.length) {
     instructions.push(
@@ -939,6 +935,9 @@ export function toVeniceRequest(body, { reasoning, refused = new Set(), route = 
     const lastText = last?.content?.find((part) => part.type === 'output_text')?.text
     const afterToolResult = typeof lastText === 'string' && lastText.startsWith('{"tool_result"')
     let reminder = last?.role === 'user' && afterToolResult ? REMINDER_AFTER_TOOL : REMINDER_FIRST_TURN
+    if (route === 'agent' && !afterToolResult && mode.reasoningMode !== 'disabled') {
+      reminder += ' Write the JSON as ordinary response text. Never invoke native functions, even for matching names. Only the client executes entries in the JSON tool_calls array.'
+    }
     if (route === 'agent' && last?.role === 'user' && afterToolResult) {
       if (body.model === 'deepseek-v4-1-flash-uncensored') {
         if (choice === 'auto') repeated = repeatedResults(body.messages, textOf)
