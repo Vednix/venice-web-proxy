@@ -152,7 +152,7 @@ wire_api = "chat"
 
 Most other models read only about 40k tokens. See [the model guide](docs/MODELS.md) for measured limits, plan availability and the distinction between the 1214 models. DeepSeek 1214 Unrestricted needs a Pro account; on the classic route it reads only about 38k tokens, so use its default agent route for long work.
 
-Too many models in your app's list? Menu → *Choose which models your apps see*: all of them (the default), only the ones that read long prompts, or a few you pick, for text and image models separately.
+Too many models in your app's list? Menu → *Choose which models your apps see*: only the ones that read long prompts (the default), all of them, or a few you pick, for text and image models separately.
 
 Pictures can be generated and edited too: through the OpenAI image routes (Open WebUI: Admin Panel → Settings → Images, engine OpenAI, the same base URL and key), with the image tools OpenCode gets, or with the Codex skill in [`skills/venice`](skills/venice). Models and settings: [docs/IMAGES.md](docs/IMAGES.md).
 

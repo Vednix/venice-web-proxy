@@ -66,6 +66,7 @@ function runSync(config, ...args) {
     delete env.VENICE_WEB_API_KEY
     delete env.VENICE_WEB_API_KEY_FILE
     env.VENICE_WEB_ENV_FILE = '' // never the developer's own settings file
+    env.VENICE_WEB_MODELS = 'all' // these tests cover the full catalogue; the default selection is long
     const run = spawnSync(process.execPath, [syncScript, '--config', file, ...args], { encoding: 'utf8', env })
     assert.equal(run.status, 0, run.stderr)
     return { written: JSON.parse(readFileSync(file, 'utf8')), output: run.stdout + run.stderr }

@@ -116,8 +116,8 @@ async function ask() {
     let images = visibleImageModels(process.env)
     console.log(dim('  Hidden models are only left out of the lists your apps see; nothing else changes.'))
     section(`Text models (now: ${describe(text, textIds, { long })})`)
-    option(1, `All ${textIds.length}`, '(the default)')
-    option(2, `Only the ${long.length} that read long prompts`, `(${kTokens(LONG_CONTEXT_TOKENS)}+ tokens: ${long.join(', ')})`)
+    option(1, `All ${textIds.length}`)
+    option(2, `Only the ${long.length} that read long prompts`, `(${kTokens(LONG_CONTEXT_TOKENS)}+ tokens: ${long.join(', ')}; the default)`)
     option(3, 'Choose them one by one')
     option(0, 'Back', '(change nothing)')
     const textChoice = (await rl.question(prompt('Choose', 'Enter keeps it as it is'))).trim()
@@ -168,8 +168,9 @@ async function main() {
     VENICE_WEB_MODELS: selectionValue(chosen.text, textIds, { long }),
     VENICE_WEB_IMAGE_MODELS: selectionValue(chosen.images, imageIds),
   }
-  // "all" is the default: drop the line instead of writing it
-  for (const key of Object.keys(values)) if (values[key] === 'all') values[key] = null
+  // the defaults (long text models, all image models): drop the line instead of writing it
+  if (values.VENICE_WEB_MODELS === 'long') values.VENICE_WEB_MODELS = null
+  if (values.VENICE_WEB_IMAGE_MODELS === 'all') values.VENICE_WEB_IMAGE_MODELS = null
   const file = writeEnvValues(values, envFilePath())
   console.log(`\n  ${paint(32, '[ok]')} text models: ${describe(chosen.text, textIds, { long })}; image models: ${describe(chosen.images, imageIds)}`)
   console.log(dim(`  saved in ${file}`))

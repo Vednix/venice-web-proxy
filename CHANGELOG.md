@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.2.5 - 2026-12-26
+
+- **Long-context text models are the default selection.** With
+  `VENICE_WEB_MODELS` unset, `/v1/models` and the sync now list only the
+  eight models that read 100k+ tokens on their route (DeepSeek 1214
+  Unrestricted included, at its 580k agent window), and the choose-models
+  menu marks that option as the default. Set `VENICE_WEB_MODELS=all` (in
+  the settings file, or Menu → Choose models → All) to list every text
+  model again. Hidden models still answer when asked for by name, and
+  image model selection is unchanged.
+
 ## 0.2.4 - 2026-12-26
 
 - **DeepSeek 1214 Unrestricted is free on the web catalogue again.** Venice

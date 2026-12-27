@@ -7,6 +7,7 @@ import { ImageRequestError, checkPromptLimit, parseCount, parseResponseFormat, p
 import { DEFAULT_EDIT_MODEL, DEFAULT_IMAGE_MODEL, EDIT_MODELS, IMAGE_MODELS, MODELS } from '../src/lib/models.mjs'
 import { parseStudioOptions } from '../src/lib/studio.mjs'
 import { createServer } from '../src/lib/server.mjs'
+import { longContextModels } from '../src/lib/model-filter.mjs'
 
 const refused = (fn) => assert.throws(fn, ImageRequestError)
 
@@ -140,7 +141,7 @@ test('GET /v1/images/models answers the catalogue; /v1/models keeps its contract
     assert.deepEqual(images, JSON.parse(JSON.stringify(imageModelCatalog(images.route))))
     const models = await (await fetch(`${base}/v1/models`)).json()
     assert.equal(models.object, 'list')
-    assert.deepEqual(models.data.map((model) => model.id), Object.keys(MODELS))
+    assert.deepEqual(models.data.map((model) => model.id), longContextModels())
     for (const model of models.data) {
       assert.deepEqual(Object.keys(model).sort(), ['architecture', 'capabilities', 'context_length', 'created', 'id', 'max_output_tokens', 'name', 'object', 'owned_by', 'pro_only', 'supported_parameters'])
       assert.equal(model.capabilities.reasoning, MODELS[model.id].reasoning)
@@ -148,7 +149,7 @@ test('GET /v1/images/models answers the catalogue; /v1/models keeps its contract
       assert.equal(model.architecture.input_modalities.includes('image'), MODELS[model.id].vision)
     }
     // the real reading limit, not the catalogue figure
-    assert.equal(models.data.find((model) => model.id === 'qwen3-vl-235b-a22b').context_length, 40000)
+    assert.equal(models.data.find((model) => model.id === 'zai-org-glm-5.2').context_length, 600000)
   })
 })
 

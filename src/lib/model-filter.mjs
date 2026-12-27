@@ -56,6 +56,8 @@ export function parseSelection(value, all, { long = [] } = {}) {
 /** The text model ids to list. */
 export function visibleTextModels(env = process.env, chatRoute = 'auto') {
   const all = Object.keys(MODELS)
+  // unset is the default selection: only the long-context models
+  if (!String(env.VENICE_WEB_MODELS ?? '').trim()) return longContextModels(chatRoute)
   return parseSelection(env.VENICE_WEB_MODELS, all, { long: longContextModels(chatRoute) }).ids ?? all
 }
 

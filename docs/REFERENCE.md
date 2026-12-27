@@ -56,6 +56,17 @@ Full details, including the exact request/response shapes and the tool-emulation
 | `npm test` | unit tests (no network) |
 | `node test/smoke.mjs` | end-to-end smoke test against a running proxy |
 
+## Installing with an AI agent
+
+The installers ask their questions on the terminal (`/dev/tty`) and the sign-in happens in a browser window, so an agent cannot drive `install.sh`/`install.ps1` unattended; a person answers the prompts and signs in. Everything after the files are in place can be scripted:
+
+1. Put the proxy files where the service will run them (the installer's install dir, or a clone/copy of this repo), with Node 22+ and `curl` available.
+2. In the settings file (below), set `VENICE_WEB_API_KEY` (generate one; never print it) and `VENICE_WEB_PORT` if not `3456`. Leave `VENICE_WEB_MODELS` unset for the long-context default, or set it explicitly (`all`, `long`, `none`, ids).
+3. Sign in: `node src/login.mjs --window` and let the person sign in in the window that opens. Or, in the person's own terminal, `node src/login.mjs --cookie -` with the cookie pasted on stdin; never ask for a cookie or key in chat.
+4. Start the proxy: the installer's service/startup entry, or `node src/proxy.mjs`.
+5. `node src/doctor.mjs` until every check passes, then `node src/sync.mjs` on the machine where OpenCode runs (this writes the provider and registers the `venice-images` MCP server), and restart OpenCode.
+6. Optional: copy `skills/venice` from this repo into the agent's skills directory (Codex/OpenCode) for the picture script; the MCP from step 5 already covers images inside OpenCode and Codex.
+
 ## Configuration
 
 All settings are optional. They come from the environment or from the **settings file** `~/.config/venice-web-proxy/env` (mode `600`), plain `VENICE_WEB_…=value` lines that the proxy, login, sync, doctor and preflight read at start-up. The installer writes `VENICE_WEB_HOST`, `VENICE_WEB_PORT` and `VENICE_WEB_API_KEY` there and keeps any other line you add, for example `VENICE_WEB_REASONING=disabled`. A variable set in the environment wins over the file. Restart the proxy after editing it (menu → *Start, restart or stop the proxy*, or `systemctl --user restart venice-web-proxy`).
@@ -80,7 +91,7 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_TIMEOUT` | `900000` | per-request upstream timeout (ms) |
 | `VENICE_WEB_JUDGE` | on | `0` turns off the judge that checks whether a turn may end |
 | `VENICE_WEB_JUDGE_MODEL` | `deepseek-v4-1-flash-uncensored` | model for the judge (empty: the request's own model) |
-| `VENICE_WEB_MODELS` | `all` | text models listed in `/v1/models` and written by the sync: `all`, `long` (the ones that read 100k+ tokens), `none`, or ids separated by commas (`long` may be one of them); hidden models still answer when asked for by name |
+| `VENICE_WEB_MODELS` | `long` | text models listed in `/v1/models` and written by the sync: unset (the default) lists only the ones that read 100k+ tokens on their route; `all` lists every model, `none` lists none, or ids separated by commas (`long` may be one of them; writing `long` explicitly is the same as the default); hidden models still answer when asked for by name |
 | `VENICE_WEB_IMAGE_MODELS` | `all` | image models (generation and editing) listed in `/v1/images/models`: `all`, `none`, or ids |
 | `VENICE_WEB_CHAT_ROUTE` | `auto` | chat route: `auto` (each model's own), `classic`, `agent` |
 | `VENICE_WEB_IMAGE_ROUTE` | `studio` | image generation route: `studio` (model settings, the default) or `agent` (Venice's agent; edits always use it) |
