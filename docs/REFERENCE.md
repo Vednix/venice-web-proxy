@@ -99,7 +99,7 @@ All settings are optional. They come from the environment or from the **settings
 | `VENICE_WEB_USAGE_RESET` | `00:00` | when the usage day starts, `HH:MM` UTC |
 | `VENICE_WEB_USAGE_FILE` | `<settings folder>/usage.json` | where the daily picture count is kept |
 | `VENICE_WEB_REASONING` | follow the request | force the reasoning switch of every chat request: `disabled`, `adaptive`, `enabled` |
-| `VENICE_WEB_LOOP_REASONING` | `keep` | Keep the requested reasoning mode after one native tool loop. After a second loop, turn reasoning off for the remaining attempts of this request. Set `off` to turn it off after the first loop. |
+| `VENICE_WEB_LOOP_REASONING` | `off` | Turn reasoning off after the first native tool loop of a request, for its remaining attempts. Set `keep` to preserve the requested mode after one loop instead (off after the second). |
 | `VENICE_WEB_IMAGE_KEEP_REFUSED` | off | `1` returns black or content-violation pictures as Venice sent them, instead of leaving them out (and answering 400 `content_policy_violation` when none is left) |
 | `VENICE_WEB_MCP` | on | `off` keeps the sync from adding the image tools to OpenCode |
 | `VENICE_WEB_MCP_BASE_URL` / `VENICE_WEB_MCP_API_KEY` | this machine's proxy / `VENICE_WEB_API_KEY` | the proxy and key the image tools (`src/mcp-images.mjs`) use; the sync writes them into OpenCode's entry |

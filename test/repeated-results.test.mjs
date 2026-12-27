@@ -107,11 +107,11 @@ test('skip changed, empty, failed, unpaired results and boundaries', () => {
   assert.equal(toVeniceRequest({ ...input, tool_choice: 'required' }).repeated, null)
 })
 
-test('only the agent Uncensored tool continuation gets the native reminder with reasoning active', () => {
+test('agent tool continuations with reasoning active get the native reminder; only Uncensored tracks repeats', () => {
   for (const [body, opts, native, repeat] of [
     [input, {}, true, true], [input, { reasoning: 'adaptive' }, true, true],
     [input, { reasoning: 'disabled' }, false, true], [input, { route: 'classic' }, false, false],
-    [{ ...input, messages: [user] }, {}, false, false], [{ ...input, model: 'deepseek-v4-1-flash-1214' }, {}, false, false],
+    [{ ...input, messages: [user] }, {}, false, false], [{ ...input, model: 'deepseek-v4-1-flash-1214' }, {}, true, false],
   ]) {
     const mapping = toVeniceRequest(body, opts)
     assert.equal(reminder(mapping).includes('Never invoke native functions'), native)

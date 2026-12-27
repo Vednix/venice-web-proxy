@@ -374,6 +374,21 @@ test('keep reasoning for one recovery, then disable it; off disables immediately
   }
 })
 
+test('by default the first native loop already turns reasoning off', async () => {
+  const { requests, last } = await chatTurn([step(0), step(0), clientCall])
+  assert.deepEqual(requests.map((r) => r.reasoningMode), ['enabled', 'disabled', 'disabled'])
+  assert.equal(last.choices[0].finish_reason, 'tool_calls')
+})
+
+test('emulated reasoning from a discarded loop attempt is not forwarded', async () => {
+  const looped = [{ type: 'response.reasoning_text.delta', delta: 'loop-thought' }, ...step(0)]
+  const accepted = [{ type: 'response.reasoning_text.delta', delta: 'real-thought' }, ...clientCall]
+  const { raw, last } = await chatTurn([looped, accepted], { stream: true })
+  assert.doesNotMatch(raw, /loop-thought/)
+  assert.equal(raw.match(/real-thought/g)?.length, 1)
+  assert.equal(last.choices[0].finish_reason, 'tool_calls')
+})
+
 test('exhausted empty and unknown tool replies are errors, not invented client calls', async () => {
   for (const [calls, code] of [[[], 'empty_reply'], [[{ name: 'nonexistent', arguments: {} }], 'invalid_tool_call']]) {
     const reply = message(0, JSON.stringify({ content: '', tool_calls: calls }))

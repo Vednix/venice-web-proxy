@@ -162,9 +162,10 @@ export const imageRoute = process.env.VENICE_WEB_IMAGE_ROUTE === 'agent' ? 'agen
 export const reasoningOverride = ['disabled', 'adaptive', 'enabled'].includes(process.env.VENICE_WEB_REASONING) ? process.env.VENICE_WEB_REASONING : undefined
 
 /**
- * Preserve the requested mode after one loop. A second loop disables
- * reasoning for the remaining retries. `off` uses the earlier immediate fallback.
+ * Turn reasoning off after the first native tool loop (the default: a retry
+ * that keeps it usually loops again). `keep` preserves the requested mode
+ * after one loop and disables reasoning after a second.
  */
-export const loopReasoning = process.env.VENICE_WEB_LOOP_REASONING === 'off' ? 'off' : 'keep'
+export const loopReasoning = process.env.VENICE_WEB_LOOP_REASONING === 'keep' ? 'keep' : 'off'
 
 export const chatRoute = ['classic', 'agent'].includes(process.env.VENICE_WEB_CHAT_ROUTE) ? process.env.VENICE_WEB_CHAT_ROUTE : 'auto'

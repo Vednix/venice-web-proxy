@@ -527,7 +527,15 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, { loopPo
 
   yield chunk({ role: 'assistant', content: '' })
 
-  let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, chunk, signal, send)
+  // With emulated tools the reply is only accepted once the attempt ends, so
+  // reasoning from a discarded attempt must not reach the client: the retry
+  // replays it and the turn looks like it keeps restarting. Buffer it and
+  // flush the accepted attempt's reasoning once, before the answer.
+  const bufferReasoning = mapping.emulatedTools
+  const bufferingChunk = (delta) => (bufferReasoning && delta?.reasoning_content ? null : chunk(delta))
+  let reasoningFlushed = false
+
+  let state = yield* collectWithoutRefusedImages(body, mapping, upstreamBody, bufferingChunk, signal, send)
   let acceptedRequest = mapping.request
   let message = null
   // what the turn cost upstream, reported in `usage.venice_web`: attempts sent
@@ -613,9 +621,9 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, { loopPo
         // A speculative recheck may be discarded in favour of a valid call.
         // Delay its reasoning until we know which decision will be sent.
         const separate = state.reasoning || reasoningShown
-        if (separate && !recheck) yield chunk({ reasoning_content: '\n\n' })
+        if (separate && !recheck && !bufferReasoning) yield chunk({ reasoning_content: '\n\n' })
         // Never let the final attempt run Venice's own tool loop unchecked.
-        const retryState = yield* collectStream(retryResponse.body, mapping, recheck ? () => null : chunk, {
+        const retryState = yield* collectStream(retryResponse.body, mapping, recheck ? () => null : bufferingChunk, {
           stopServerLoop: true,
         })
         const retryMessage = read(retryState.text, retryState)
@@ -628,7 +636,7 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, { loopPo
           // for both a different lookup and a final answer.
           judged++
           if ((await judge(body, retryMessage, signal, message))?.verdict !== 'redirect') break
-          if (retryState.reasoning) yield chunk({ reasoning_content: (separate ? '\n\n' : '') + retryState.reasoning })
+          if (retryState.reasoning) { yield chunk({ reasoning_content: (separate ? '\n\n' : '') + retryState.reasoning }); reasoningFlushed = true }
           trace.repeat_redirected = true
           acceptedRequest = retryRequest
           state = retryState
@@ -686,6 +694,10 @@ async function* openaiChunks(body, mapping, upstreamBody, signal, send, { loopPo
   if (state.servedModel && state.servedModel !== asked && state.servedModel !== upstreamId(body.model)) warn(`   ~ asked for ${asked}, Venice answered with ${state.servedModel}`)
   if (state.compacted) {
     warn(`   ~ Venice compacted the prompt of ${body.model} (${state.compacted.originalTokens ?? '?'} estimated tokens, summary of ${state.compacted.summaryChars} characters)`)
+  }
+  if (bufferReasoning && !reasoningFlushed && state.reasoning) {
+    yield chunk({ reasoning_content: state.reasoning })
+    reasoningFlushed = true
   }
   for (const buffered of state.chunks) yield buffered
 
